@@ -1,7 +1,6 @@
 ﻿using System.ComponentModel;
 using Myra.Graphics2D.UI.Styles;
 using System.Xml.Serialization;
-using Myra.Attributes;
 
 #if MONOGAME || FNA
 using Microsoft.Xna.Framework.Input;
@@ -13,34 +12,50 @@ using Myra.Platform;
 
 namespace Myra.Graphics2D.UI
 {
-	[StyleTypeName("Window")]
+	/// <summary>
+	/// A window dialog with OK and Cancel buttons for user interaction.
+	/// </summary>
 	public class Dialog : Window
 	{
+		/// <summary>
+		/// Gets the OK button of the dialog.
+		/// </summary>
 		[Browsable(false)]
 		[XmlIgnore]
 		public Button ButtonOk { get; private set; }
 
+		/// <summary>
+		/// Gets the Cancel button of the dialog.
+		/// </summary>
 		[Browsable(false)]
 		[XmlIgnore]
 		public Button ButtonCancel { get; private set; }
 
+		/// <summary>
+		/// Gets or sets the key that confirms the dialog (triggers the OK button).
+		/// </summary>
 		[Category("Behavior")]
 		[DefaultValue(Keys.Enter)]
 		public Keys ConfirmKey { get; set; }
 
-		public Dialog(string styleName = Stylesheet.DefaultStyleName) : base(styleName)
+		/// <summary>
+		/// Initializes a new instance of the <see cref="Dialog"/> class with the specified stylesheet and style.
+		/// </summary>
+		/// <param name="stylesheet">The stylesheet to use for applying the style.</param>
+		/// <param name="styleName">The name of the style to apply. Defaults to the default stylesheet style.</param>
+		public Dialog(Stylesheet stylesheet, string styleName = Stylesheet.DefaultStyleName) : base(stylesheet, null)
 		{
 			ConfirmKey = Keys.Enter;
 
-			var buttonsPanel = new HorizontalStackPanel()
+			var buttonsPanel = new HorizontalStackPanel(stylesheet)
 			{
 				Spacing = 8,
 				HorizontalAlignment = HorizontalAlignment.Right
 			};
 
-			ButtonOk = new Button
+			ButtonOk = new Button(stylesheet)
 			{
-				Content = new Label
+				Content = new Label(stylesheet)
 				{
 					Text = "Ok"
 				}
@@ -53,9 +68,9 @@ namespace Myra.Graphics2D.UI
 
 			buttonsPanel.Widgets.Add(ButtonOk);
 
-			ButtonCancel = new Button
+			ButtonCancel = new Button(stylesheet)
 			{
-				Content = new Label
+				Content = new Label(stylesheet)
 				{
 					Text = "Cancel",
 				}
@@ -68,9 +83,24 @@ namespace Myra.Graphics2D.UI
 			};
 
 			buttonsPanel.Widgets.Add(ButtonCancel);
+
 			Children.Add(buttonsPanel);
+
+			SetStyle(stylesheet, styleName);
 		}
 
+		/// <summary>
+		/// Initializes a new instance of the <see cref="Dialog"/> class with the specified style.
+		/// </summary>
+		/// <param name="styleName">The name of the style to apply. Defaults to the default stylesheet style.</param>
+		public Dialog(string styleName = Stylesheet.DefaultStyleName) : this(Stylesheet.Current, styleName)
+		{
+		}
+
+		/// <summary>
+		/// Handles key down events for the dialog, including confirm and close key shortcuts.
+		/// </summary>
+		/// <param name="k">The key that was pressed.</param>
 		public override void OnKeyDown(Keys k)
 		{
 			FireKeyDown(k);
@@ -78,12 +108,16 @@ namespace Myra.Graphics2D.UI
 			if (k == CloseKey)
 			{
 				CloseButton.DoClick();
-			} else if (k == ConfirmKey)
+			}
+			else if (k == ConfirmKey)
 			{
 				ButtonOk.DoClick();
 			}
 		}
 
+		/// <summary>
+		/// Called when the OK button is clicked. Override to handle OK action.
+		/// </summary>
 		protected internal virtual void OnOk()
 		{
 			if (!CanCloseByOk())
@@ -95,11 +129,19 @@ namespace Myra.Graphics2D.UI
 			Close();
 		}
 
+		/// <summary>
+		/// Determines whether the dialog can be closed by the OK button. Override to implement validation.
+		/// </summary>
+		/// <returns>true if the dialog can close; otherwise false.</returns>
 		protected internal virtual bool CanCloseByOk()
 		{
 			return true;
 		}
 
+		/// <summary>
+		/// Copies properties from another Dialog widget.
+		/// </summary>
+		/// <param name="w">The Dialog widget to copy from.</param>
 		protected internal override void CopyFrom(Widget w)
 		{
 			base.CopyFrom(w);
@@ -108,7 +150,12 @@ namespace Myra.Graphics2D.UI
 			ConfirmKey = dialog.ConfirmKey;
 		}
 
-
+		/// <summary>
+		/// Creates a message box dialog with the specified title and content widget.
+		/// </summary>
+		/// <param name="title">The title of the message box.</param>
+		/// <param name="content">The content widget to display in the message box.</param>
+		/// <returns>A new Dialog configured as a message box.</returns>
 		public static Dialog CreateMessageBox(string title, Widget content)
 		{
 			var w = new Dialog
@@ -120,6 +167,12 @@ namespace Myra.Graphics2D.UI
 			return w;
 		}
 
+		/// <summary>
+		/// Creates a message box dialog with the specified title and message text.
+		/// </summary>
+		/// <param name="title">The title of the message box.</param>
+		/// <param name="message">The message text to display.</param>
+		/// <returns>A new Dialog configured as a message box with a text label.</returns>
 		public static Dialog CreateMessageBox(string title, string message)
 		{
 			var messageLabel = new Label

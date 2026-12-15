@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -21,6 +22,7 @@ using Stride.Input;
 #else
 using System.Drawing;
 using Myra.Platform;
+using Color = FontStashSharp.FSColor;
 #endif
 
 namespace Myra.Graphics2D.UI
@@ -524,12 +526,12 @@ namespace Myra.Graphics2D.UI
 			_strategy = CreateDefaultStrategy();
 			_items.CollectionChanged += ItemsOnCollectionChanged;
 
-			SetStyle(styleName);
+			SetStyle(Stylesheet.Current, styleName);
 		}
 
 		private static string DefaultTextSelector(T x) => x?.ToString() ?? string.Empty;
 
-		private void ButtonOnPressedChanged(object? sender, EventArgs e)
+		private void ButtonOnPressedChanged(object? sender, MyraEventArgs e)
 		{
 			if (_button.IsPressed)
 			{
@@ -1135,7 +1137,7 @@ namespace Myra.Graphics2D.UI
 			{
 				// ListView.Wrap() dereferences ListBoxStyle on every row added, and the list is
 				// built style-less on purpose - fall back so adding items can't NRE.
-				ApplyDropdownListStyle(Stylesheet.Current.ListBoxStyles.SafelyGetStyle(Stylesheet.DefaultStyleName));
+				ApplyDropdownListStyle(Stylesheet.Current.ListBoxStyle);
 			}
 
 			// Fonts and metrics just moved, so the cached width no longer describes the items.
@@ -1144,12 +1146,12 @@ namespace Myra.Graphics2D.UI
 			_button.ApplyButtonStyle(style);
 		}
 
-		// ApplyListBoxStyle stomps MaxHeight (the dropdown's height cap) and gives the list a frame
+		// ApplyListViewStyle stomps MaxHeight (the dropdown's height cap) and gives the list a frame
 		// meant for a standalone ComboView list, which would nest inside the popup's own.
 		private void ApplyDropdownListStyle(ListBoxStyle listBoxStyle)
 		{
 			var dropdownMaximumHeight = DropdownMaximumHeight;
-			_listView.ApplyListBoxStyle(listBoxStyle);
+			_listView.ApplyListViewStyle(listBoxStyle);
 			DropdownMaximumHeight = dropdownMaximumHeight;
 
 			_listView.Background = null;
@@ -1158,14 +1160,15 @@ namespace Myra.Graphics2D.UI
 			_listView.Padding = Thickness.Zero;
 		}
 
-		/// <summary>
-		/// Applies the named combo box style from a stylesheet.
-		/// </summary>
-		/// <param name="stylesheet">The stylesheet to take the style from.</param>
-		/// <param name="name">Name of the combo box style.</param>
-		protected override void InternalSetStyle(Stylesheet stylesheet, string name)
+		/// <inheritdoc/>
+		internal override IDictionary GetStylesDictionary(Stylesheet stylesheet) => stylesheet.ComboBoxStyles;
+
+		/// <inheritdoc/>
+		protected override void ApplyStyle(WidgetStyle style)
 		{
-			ApplySearchableComboBoxStyle(stylesheet.ComboBoxStyles.SafelyGetStyle(name));
+			base.ApplyStyle(style);
+
+			ApplySearchableComboBoxStyle((ComboBoxStyle)style);
 		}
 
 		/// <summary>

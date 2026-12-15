@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Myra.Graphics2D.UI;
 using NUnit.Framework;
 
@@ -186,7 +187,7 @@ namespace Myra.Tests
 
 			panel.Widgets.Add(first);
 			panel.Widgets.Add(second);
-			panel.Widgets.Move(0, 1);
+			((ObservableCollection<Widget>)panel.Widgets).Move(0, 1);
 
 			Assert.AreEqual(panel, first.Parent);
 			Assert.AreEqual(panel, second.Parent);

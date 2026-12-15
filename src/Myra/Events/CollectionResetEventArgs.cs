@@ -19,5 +19,5 @@ public class CollectionResetEventArgs<T>(IList<T> items) : EventArgs
 	/// Read-only because the event is multicast: a writable list would let the first handler edit
 	/// what the rest see. Same reason NotifyCollectionChangedEventArgs wraps its own OldItems.
 	/// </remarks>
-	public IReadOnlyList<T> OldItems { get; } = items is null ? ReadOnlyCollection<T>.Empty : new ReadOnlyCollection<T>(items);
+	public IReadOnlyList<T> OldItems { get; } = new ReadOnlyCollection<T>(items ?? []);
 }

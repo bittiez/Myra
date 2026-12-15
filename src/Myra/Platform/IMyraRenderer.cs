@@ -1,23 +1,35 @@
 ﻿using FontStashSharp.Interfaces;
 using Myra.Graphics2D;
+using System;
 using System.Drawing;
 using System.Numerics;
 using Color = FontStashSharp.FSColor;
 
 namespace Myra.Platform
 {
+	/// <summary>
+	/// Specifies the type of rendering backend to use.
+	/// </summary>
 	public enum RendererType
 	{
+		/// <summary>Uses sprite-based rendering.</summary>
 		Sprite,
+		/// <summary>Uses quad-based rendering.</summary>
 		Quad
 	}
 
-	public interface IMyraRenderer
+	/// <summary>
+	/// Provides rendering functionality for the Myra UI framework.
+	/// </summary>
+	public interface IMyraRenderer: IDisposable
 	{
+		/// <summary>
+		/// Gets the texture manager for loading and managing textures.
+		/// </summary>
 		ITexture2DManager TextureManager { get; }
 
 		/// <summary>
-		/// Renderer Type
+		/// Gets the type of renderer being used.
 		/// </summary>
 		RendererType RendererType { get; }
 

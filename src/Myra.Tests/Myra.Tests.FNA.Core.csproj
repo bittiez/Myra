@@ -1,30 +1,39 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The fork's NUnit tests. Upstream consolidated onto a single xunit project targeting
+    $(AppTargetFramework)-windows, which cannot build off Windows; this project keeps the fork's own
+    tests runnable headless. Only the NUnit sources compile here - the xunit ones belong to
+    Myra.Tests.MonoGame and need its graphics harness.
+  -->
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);FNA</DefineConstants>
     <TargetFrameworks>$(AppTargetFramework)</TargetFrameworks>
-    <OutputPath>bin\MonoGame\$(Configuration)</OutputPath>
+    <OutputPath>bin\FNA.Core\$(Configuration)</OutputPath>
     <OutputType>Library</OutputType>
     <RootNamespace>Myra.Tests</RootNamespace>
     <AssemblyName>Myra.Tests</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Resources\**\*.*" />
-  </ItemGroup>  
-
-  <ItemGroup>
-    <None Update="userProfile.xml">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
+    <Compile Include="FnaHarness\FnaTestsEnvironment.cs" />
+    <Compile Include="DesktopWidgetsTests.cs" />
+    <Compile Include="ListViewSelectionTests.cs" />
+    <Compile Include="ObservableCollectionWithResetTests.cs" />
+    <Compile Include="PropertyGridResetAndModifiedTests.cs" />
+    <Compile Include="SearchableComboBoxTests.cs" />
+    <Compile Include="SearchStrategyTests.cs" />
+    <Compile Include="TouchAndWheelInputTests.cs" />
+    <Compile Include="WidgetChildrenTests.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="NUnit" Version="3.12.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="3.17.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="16.7.0" />
-  </ItemGroup>  
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Myra\Myra.FNA.Core.csproj" />
-  </ItemGroup>  
+  </ItemGroup>
 </Project>

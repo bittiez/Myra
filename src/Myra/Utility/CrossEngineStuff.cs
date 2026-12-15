@@ -16,6 +16,33 @@ namespace Myra.Utility
 {
 	internal static class CrossEngineStuff
 	{
+		public static Rectangle Scissor
+		{
+			get
+			{
+#if MONOGAME || FNA
+				var device = MyraEnvironment.GraphicsDevice;
+				return device.ScissorRectangle;
+#elif STRIDE
+				return MyraEnvironment.Game.GraphicsContext.CommandList.Scissor;
+#else
+				return MyraEnvironment.Platform.Renderer.Scissor;
+#endif
+			}
+
+			set
+			{
+#if MONOGAME || FNA
+				var device = MyraEnvironment.GraphicsDevice;
+				device.ScissorRectangle = value;
+#elif STRIDE
+				MyraEnvironment.Game.GraphicsContext.CommandList.SetScissorRectangle(value);
+#else
+				MyraEnvironment.Platform.Renderer.Scissor = value;
+#endif
+			}
+		}
+
 		public static Point ViewSize
 		{
 			get

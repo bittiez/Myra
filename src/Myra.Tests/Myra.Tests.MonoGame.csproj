@@ -9,14 +9,35 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Resources\**\*.*" />
+    <!--
+    The fork's NUnit tests live in Myra.Tests.FNA.Core; this project is xunit-only.
+    Dropping these for now - need to revamp and restore later
+    -->
+    <Compile Remove="FnaHarness\**\*.cs" />
+    <Compile Remove="DesktopWidgetsTests.cs" />
+    <Compile Remove="ListViewSelectionTests.cs" />
+    <Compile Remove="ObservableCollectionWithResetTests.cs" />
+    <Compile Remove="PropertyGridResetAndModifiedTests.cs" />
+    <Compile Remove="SearchableComboBoxTests.cs" />
+    <Compile Remove="SearchStrategyTests.cs" />
+    <Compile Remove="TouchAndWheelInputTests.cs" />
+    <Compile Remove="WidgetChildrenTests.cs" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="MonoGame.Framework.WindowsDX" Version="$(MonoGameVersion)" />
-    <PackageReference Include="NUnit" Version="3.12.0" />
-    <PackageReference Include="NUnit3TestAdapter" Version="3.17.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="16.7.0" />
+    <None Update="Assets\**\*.*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MonoGame.Framework.WindowsDX" Version="$(AppMonoGameVersion)" />
+    <PackageReference Include="xunit" Version="2.9.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.6">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
   </ItemGroup>  
 
   <ItemGroup>

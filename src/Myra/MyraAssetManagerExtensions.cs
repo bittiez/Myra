@@ -1,185 +1,180 @@
-﻿using System.Collections.Generic;
-using System.Xml.Linq;
-using System;
+﻿using System;
 using FontStashSharp;
 using Myra;
 using Myra.Graphics2D.TextureAtlases;
+using Myra.Graphics2D.UI;
 using Myra.Graphics2D.UI.Styles;
-using Myra.MML;
-using Myra.Utility;
+
+
 
 #if MONOGAME || FNA
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 #elif STRIDE
 using Stride.Core.Mathematics;
-using Texture2D = Stride.Graphics.Texture;
 #else
 using System.Drawing;
-using Texture2D = System.Object;
+using Color = FontStashSharp.FSColor;
 #endif
 
 namespace AssetManagementBase
 {
+	/// <summary>
+	/// Provides extension methods for the AssetManager class to load Myra-specific assets like texture atlases, fonts, and stylesheets.
+	/// </summary>
 	public static partial class MyraAssetManagerExtensions
 	{
-		private static AssetLoader<TextureRegionAtlas> _atlasLoader = (manager, assetName, settings, tag) =>
-		{
-			var data = manager.ReadAsString(assetName);
-
-#if !PLATFORM_AGNOSTIC
-			return TextureRegionAtlas.Load(data, name => manager.LoadTexture2D(MyraEnvironment.GraphicsDevice, name, true));
-#else
-			return TextureRegionAtlas.Load(data, name => manager.LoadTexture2D(name).Texture);
-#endif
-		};
-
 		private static AssetLoader<StaticSpriteFont> _staticFontLoader = (manager, assetName, settings, tag) =>
 		{
 			var fontData = manager.ReadAsString(assetName);
 
-			return StaticSpriteFont.FromBMFont(fontData,
+			var result = StaticSpriteFont.FromBMFont(fontData,
 						name =>
 						{
 							var region = LoadTextureRegion(manager, name);
 							return new TextureWithOffset(region.Texture, region.Bounds.Location);
 						});
+
+			return result;
 		};
 
-		private static AssetLoader<Stylesheet> _stylesheetLoader = (manager, assetName, settings, tag) =>
+		private static AssetLoader<TextureRegionAtlas> _atlasLoader = (manager, assetName, settings, tag) =>
 		{
-			var xml = manager.ReadAsString(assetName);
+			var data = manager.ReadAsString(assetName);
 
-			var xDoc = XDocument.Parse(xml);
-			var attr = xDoc.Root.Attribute("TextureRegionAtlas");
-			if (attr == null)
-			{
-				throw new Exception("Mandatory attribute 'TextureRegionAtlas' doesnt exist");
-			}
+#if !PLATFORM_AGNOSTIC
+			var result = TextureRegionAtlas.FromXml(data, name => manager.LoadTexture2D(MyraEnvironment.GraphicsDevice, name, true));
+#else
+			var result = TextureRegionAtlas.FromXml(data, name => manager.LoadTexture2D(name).Texture);
+#endif
 
-			var textureRegionAtlas = manager.LoadTextureRegionAtlas(attr.Value);
+			result.Name = assetName;
 
-			// Load fonts
-			var fonts = new Dictionary<string, SpriteFontBase>();
-			var fontsNode = xDoc.Root.Element("Fonts");
-
-			var usedSpaceAttr = fontsNode.Attribute("UsedSpace");
-			Texture2D existingTexture = null;
-			var existingTextureUsedSpace = Rectangle.Empty;
-			if (usedSpaceAttr != null)
-			{
-				var usedSpace = usedSpaceAttr.Value.ParseRectangle();
-
-				existingTexture = textureRegionAtlas.Texture;
-				existingTextureUsedSpace = usedSpace;
-			}
-
-			foreach (var el in fontsNode.Elements())
-			{
-				SpriteFontBase font = null;
-
-				var fontFile = el.Attribute("File").Value;
-				if (fontFile.EndsWith(".ttf") || fontFile.EndsWith(".otf"))
-				{
-					var parts = new List<string>()
-					{
-						fontFile
-					};
-
-					var typeAttribute = el.Attribute("Effect");
-					if (typeAttribute != null)
-					{
-						parts.Add(typeAttribute.Value);
-
-						var amountAttribute = el.Attribute("Amount");
-						parts.Add(amountAttribute.Value);
-					}
-
-					if (el.Attribute("Size") == null)
-					{
-						throw new Exception($"Can't load stylesheet ttf font '{fontFile}', since Size isn't specified.");
-					}
-
-					parts.Add(el.Attribute("Size").Value);
-					var fontSystem = manager.LoadFontSystem(fontFile, existingTexture: existingTexture, existingTextureUsedSpace: existingTextureUsedSpace);
-					font = fontSystem.GetFont(float.Parse(el.Attribute("Size").Value));
-				}
-				else if (fontFile.EndsWith(".fnt"))
-				{
-					font = manager.MyraLoadStaticSpriteFont(fontFile);
-				}
-				else
-				{
-					throw new Exception(string.Format("Font '{0}' isn't supported", fontFile));
-				}
-
-				fonts[el.Attribute(BaseContext.IdName).Value] = font;
-			}
-
-			return Stylesheet.LoadFromSource(xml, textureRegionAtlas, fonts);
+			return result;
 		};
 
+		private static AssetLoader<Project> _projectLoader = (manager, assetName, settings, tag) =>
+		{
+			var data = manager.ReadAsString(assetName);
+
+			return Project.LoadFromXml(data, manager);
+		};
+
+		/// <summary>
+		/// Loads a texture region atlas from an XML asset file.
+		/// </summary>
+		/// <param name="assetManager">The asset manager instance.</param>
+		/// <param name="assetName">The name of the atlas asset to load.</param>
+		/// <returns>The loaded texture region atlas.</returns>
 		public static TextureRegionAtlas LoadTextureRegionAtlas(this AssetManager assetManager, string assetName) => assetManager.UseLoader(_atlasLoader, assetName);
 
 		/// <summary>
-		/// Loads texture region by either image name(i.e. 'image.png') or atlas name/id(i.e. 'atlas.xmat:id')
+		/// Loads a texture region from an asset, either from a texture region atlas or as a standalone texture.
 		/// </summary>
-		/// <param name="assetManager"></param>
-		/// <param name="assetName"></param>
-		/// <returns></returns>
+		/// <remarks>
+		/// Examples: "atlas.xmat:commodore-64" (a region of a named atlas) or "image.png" (a standalone texture).
+		/// </remarks>
+		/// <param name="assetManager">The asset manager instance.</param>
+		/// <param name="assetName">The name of the asset to load.</param>
+		/// <returns>The loaded texture region.</returns>
 		public static TextureRegion LoadTextureRegion(this AssetManager assetManager, string assetName)
 		{
-			if (assetName.Contains(":"))
+			string regionName;
+			if (TextureRegionAtlas.TryGetRegionName(ref assetName, out regionName))
 			{
-				// First part is texture region atlas name
-				// Second part is texture region name
-				var parts = assetName.Split(':');
-				var textureRegionAtlas = assetManager.LoadTextureRegionAtlas(parts[0]);
-				return textureRegionAtlas[parts[1]];
+				// Atlas:region. I.e. "ui_stylesheet.xmat:commodore-64"
+				var textureRegionAtlas = assetManager.LoadTextureRegionAtlas(assetName);
+				return textureRegionAtlas[regionName];
 			}
 
 			// Ordinary texture
 #if MONOGAME || FNA || STRIDE
 			var texture = assetManager.LoadTexture2D(MyraEnvironment.GraphicsDevice, assetName);
-			return new TextureRegion(texture, new Rectangle(0, 0, texture.Width, texture.Height));
+			var result = new TextureRegion(texture, new Rectangle(0, 0, texture.Width, texture.Height));
 #else
 			var texture = assetManager.LoadTexture2D(assetName);
-			return new TextureRegion(texture.Texture, new Rectangle(0, 0, texture.Width, texture.Height));
+			var result = new TextureRegion(texture.Texture, new Rectangle(0, 0, texture.Width, texture.Height));
 #endif
-		}
 
-		internal static StaticSpriteFont MyraLoadStaticSpriteFont(this AssetManager assetManager, string assetName) => assetManager.UseLoader(_staticFontLoader, assetName);
+			result.Name = assetName;
+
+			return result;
+		}
 
 		/// <summary>
-		/// Loads a font by either ttf name/size(i.e. 'font.ttf:32') or by fnt name(i.e. 'font.fnt')
+		/// Loads a Myra project from an XML asset file.
 		/// </summary>
-		/// <param name="assetManager"></param>
-		/// <param name="assetName"></param>
-		/// <returns></returns>
-		public static SpriteFontBase LoadFont(this AssetManager assetManager, string assetName)
-		{
-			if (assetName.Contains(".fnt"))
-			{
-				return assetManager.MyraLoadStaticSpriteFont(assetName);
-			}
-			else if (assetName.Contains(".ttf"))
-			{
+		/// <param name="assetManager">The asset manager instance.</param>
+		/// <param name="assetName">The name of the project asset to load.</param>
+		/// <returns>The loaded project.</returns>
+		public static Project LoadProject(this AssetManager assetManager, string assetName) => assetManager.UseLoader(_projectLoader, assetName);
 
-				var parts = assetName.Split(':');
-				if (parts.Length < 2)
+		private static StaticSpriteFont MyraLoadStaticSpriteFont(this AssetManager assetManager, string assetName) => assetManager.UseLoader(_staticFontLoader, assetName);
+
+		internal static SpriteFontBase LoadFont(this AssetManager assetManager, string assetName, int? fontSize)
+		{
+			SpriteFontBase result = null;
+
+			do
+			{
+				if (assetName.Contains(".fnt"))
 				{
-					throw new Exception("Missing font size");
+					result = assetManager.MyraLoadStaticSpriteFont(assetName);
+					break;
 				}
 
-				var fontSize = int.Parse(parts[1].Trim());
-				var fontSystem = assetManager.LoadFontSystem(parts[0].Trim());
+				if (assetName.Contains(".ttf") || assetName.Contains(".otf"))
+				{
+					if (fontSize == null)
+					{
+						throw new Exception("Missing font size.");
+					}
 
-				return fontSystem.GetFont(fontSize);
+					var fontSystem = assetManager.LoadFontSystem(assetName);
+					result = fontSystem.GetFont(fontSize.Value);
+					break;
+				}
+			}
+			while (false);
+
+			if (result == null)
+			{
+				throw new Exception(string.Format("Can't load font '{0}'", assetName));
 			}
 
-			throw new Exception(string.Format("Can't load font '{0}'", assetName));
+			return result;
+
 		}
 
-		public static Stylesheet LoadStylesheet(this AssetManager assetManager, string assetName) => assetManager.UseLoader(_stylesheetLoader, assetName);
+		/// <summary>
+		/// Loads a sprite font by name, optionally parsing a size parameter from the asset name.
+		/// </summary>
+		/// <remarks>
+		/// Examples: "fonts/arial64.fnt" (a static font) or "fonts/comic.ttf:48" (a dynamic font). The size after ':' is only valid for dynamic fonts, not static .fnt fonts.
+		/// </remarks>
+		/// <param name="assetManager">The asset manager instance.</param>
+		/// <param name="assetName">The name of the font asset, optionally with a size parameter.</param>
+		/// <returns>The loaded sprite font.</returns>
+		public static SpriteFontBase LoadFont(this AssetManager assetManager, string assetName)
+		{
+			int? fontSize = null;
+			string parameter;
+
+			var originalAssetName = assetName;
+			if (StylesheetFont.TryGetParameter(ref assetName, out parameter))
+			{
+				int fs;
+				if (!int.TryParse(parameter, out fs) || fs <= 0)
+				{
+					throw new Exception($"Invalid font size {fontSize}.");
+				}
+
+				fontSize = fs;
+			}
+
+			var result = assetManager.LoadFont(assetName, fontSize);
+
+			result.Name = originalAssetName;
+			return result;
+		}
 	}
 }

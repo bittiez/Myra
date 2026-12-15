@@ -6,10 +6,14 @@
   href: MML.md
 - name: MyraPad
   href: MyraPad.md
+- name: MyraViewer
+  href: MyraViewer.md
+- name: myra-export
+  href: MyraExport.md
 - name: Images
   href: images.md
-- name: Fonts
-  href: fonts.md
+- name: Text Rendering
+  href: text-rendering.md
 - name: Rich Text
   href: rich-text.md
 - name: Basic Layout and Panel
@@ -22,24 +26,34 @@
   href: grid-layout.md
 - name: StackPanel Layout
   href: stackpanel-layout.md
+- name: WrapPanel
+  href: wrap-panel.md
 - name: Simple Widgets. Label, Button, ToggleButton, RadioButton, CheckButton
   href: simple-widgets-first.md
 - name: Simple Widgets. Part 2. Image, Separator, TextBox
   href: simple-widgets-second.md
 - name: Windows and Dialogs
   href: windows-and-dialogs.md
+- name: Event System
+  href: event-system.md
+- name: MyraEnvironment
+  href: myra-environment.md
+- name: DefaultAssets
+  href: default-assets.md
 - name: Context Menus
   href: context-menus.md
 - name: PropertyGrid
   href: property-grid.md
+- name: DataGrid
+  href: data-grid.md
 - name: External Assets in MML
   href: external-assets-in-mml.md
 - name: Restyling Through Code
   href: restyling-through-code.md
 - name: Restyling Through XML
   href: restyling-through-xml.md
-- name: Editing Stylesheet Using MyraPad
-  href: editing-stylesheet-using-myrapad.md
+- name: Mixing Stylesheets
+  href: mixing-stylesheets.md
 - name: Style Variants
   href: style-variants.md
 - name: TextBox and MonoGame TextInput
@@ -50,3 +64,5 @@
   href: using-myra-in-stride-engine-tutorial.md
 - name: Using platform agnostic version of Myra
   href: using-platform-agnostic-version-of-myra.md
+- name: Samples
+  href: samples.md
