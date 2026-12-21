@@ -19,14 +19,14 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			if (source == null)
 			{
-				_rowCount = 0;
+				_boundRowCount = 0;
 				_bindableMax = 0;
 				map.SetRowCount(0);
 
 				return;
 			}
 
-			_rowCount = source.TotalCount ?? source.LoadedCount;
+			_boundRowCount = source.TotalCount ?? source.LoadedCount;
 
 			// Headroom past the loaded edge, so scrolling into it is what triggers the next fetch. Without
 			// it the scrollbar bottoms out at the last loaded row and nothing ever asks for more.
@@ -34,7 +34,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 				? (availableHeight + map.MinRowHeight - 1) / map.MinRowHeight
 				: 0;
 
-			_bindableMax = _rowCount + padRows;
+			_bindableMax = _boundRowCount + padRows;
 			map.SetRowCount(_bindableMax);
 		}
 
@@ -56,6 +56,20 @@ namespace Myra.Graphics2D.UI.Virtualization
 			var viewportHeight = Math.Max(0, bounds.Height - horizontalGutter);
 
 			return new Rectangle(bounds.X, bounds.Y, viewportWidth, viewportHeight);
+		}
+
+		private void ClampHorizontalScroll(int viewportWidth)
+		{
+			var maximum = _totalColumnWidth - viewportWidth;
+			if (maximum < 0)
+			{
+				maximum = 0;
+			}
+
+			if (_horizontalOffset > maximum)
+			{
+				_horizontalOffset = maximum;
+			}
 		}
 
 		private void ClampScroll(int viewportHeight)
@@ -83,7 +97,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			_scrollBars.Horizontal.Extent = _totalColumnWidth;
 			_scrollBars.Horizontal.Viewport = viewportBounds.Width;
-			_scrollBars.Horizontal.Position = 0;
+			_scrollBars.Horizontal.Position = _horizontalOffset;
 
 			_scrollBars.Layout(bounds);
 		}
@@ -105,7 +119,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			// Gated on the loaded row count, never on the bindable maximum: the unknown-count pad inflates
 			// that above zero exactly when the table is empty and fetching, which would hide Loading.
-			if (_rowCount > 0)
+			if (_boundRowCount > 0)
 			{
 				return TableState.Rows;
 			}
@@ -160,10 +174,17 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			_stateOverlay = template();
-			if (_stateOverlay != null)
+			if (_stateOverlay == null)
 			{
-				Children.Add(_stateOverlay);
+				return;
 			}
+
+			// Centred by default, since the overlay is arranged into the whole table. A template wanting
+			// something else wraps itself in a panel and sets the alignment there.
+			_stateOverlay.HorizontalAlignment = HorizontalAlignment.Center;
+			_stateOverlay.VerticalAlignment = VerticalAlignment.Center;
+
+			Children.Add(_stateOverlay);
 		}
 
 		#endregion

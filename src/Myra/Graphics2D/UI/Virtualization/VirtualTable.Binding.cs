@@ -261,7 +261,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 					row.Visible = true;
 					ReleaseFocusOnRecycle(row, index);
 
-					if (index < _rowCount && source.TryGetRow(index, out var item))
+					if (index < _boundRowCount && source.TryGetRow(index, out var item))
 					{
 						BindRow(row, index, item);
 					}
@@ -273,7 +273,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 					var top = map.OffsetOf(index) - _scrollOffset;
 					var height = map.OffsetOf(index + 1) - map.OffsetOf(index);
 
-					row.Arrange(new Rectangle(0, top, rowWidth, height));
+					row.Arrange(new Rectangle(-_horizontalOffset, top, rowWidth, height));
 				}
 			}
 			finally
@@ -320,14 +320,14 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			if (IsSelected(index))
 			{
-				row.Background = _selectionBackground;
-				row.OverBackground = _selectionHoverBackground ?? _selectionBackground;
+				row.Background = SelectionBackground;
+				row.OverBackground = SelectionHoverBackground ?? SelectionBackground;
 
 				return;
 			}
 
-			row.Background = (index & 1) == 1 ? _alternateRowBackground : null;
-			row.OverBackground = null;
+			row.Background = (index & 1) == 1 ? AlternateRowBackground : null;
+			row.OverBackground = RowHoverBackground;
 		}
 
 		/// <summary>

@@ -72,13 +72,18 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private Widget? _stateOverlay;
 		private TableState _overlayState = TableState.Rows;
 
+		private Rectangle _viewportBounds;
 		private IBrush? _alternateRowBackground;
+		private IBrush? _rowHoverBackground;
 		private IBrush? _selectionBackground;
 		private IBrush? _selectionHoverBackground;
-		private Rectangle _viewportBounds;
 		private int _defaultRowHeight = 20;
 
-		private int _rowCount;
+		/// <summary>
+		/// Row count the last layout pass bound against. Distinct from <see cref="RowCount"/>, which is
+		/// live: the bind loop must not see the count change underneath it mid-pass.
+		/// </summary>
+		private int _boundRowCount;
 		private int _bindableMax;
 		private int _scrollOffset;
 		private int _lastWindowOffset;
@@ -188,11 +193,80 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Extra rows bound either side of the visible range, so fast scrolling shows no gaps.</summary>
 		public int Overscan { get; set; } = 2;
 
-		/// <summary>Pixels from the top of the extent to the top of the viewport.</summary>
+		/// <summary>
+		/// Pixels from the top of the extent to the top of the viewport.
+		/// </summary>
+		/// <remarks>
+		/// Reads back whatever was last requested until layout clamps it, since the clamp needs a viewport
+		/// height that only a layout pass knows. Setting 1,000,000 on a short table reads as 1,000,000
+		/// until the next pass settles it.
+		/// </remarks>
 		public int ScrollOffset => _scrollOffset;
 
-		/// <summary>Wheel step. Read by the table's own wheel handling, not by the scrollbars.</summary>
-		public int ScrollMultiplier { get; set; } = 10;
+		/// <summary>
+		/// Rows that exist: the source's total when it knows one, its loaded count otherwise. Excludes the
+		/// unknown-count pad.
+		/// </summary>
+		/// <remarks>
+		/// Live rather than whatever the last layout pass bound against, so it is correct the moment
+		/// <see cref="Filter"/> or <see cref="Sort"/> changes. Getting there means handing the source the
+		/// current query first, since it learns of a filter change no other way - version-gated, so
+		/// repeated reads cost nothing, but the first read after a change does the work the next layout
+		/// pass would otherwise have done.
+		/// </remarks>
+		public int RowCount
+		{
+			get
+			{
+				var source = _source;
+				if (source == null)
+				{
+					return 0;
+				}
+
+				source.EnsureRows(BuildQuery());
+
+				return source.TotalCount ?? source.LoadedCount;
+			}
+		}
+
+		/// <summary>
+		/// Row widgets allocated as of the last layout pass. Diagnostic: this is the number that must stay
+		/// bounded by the viewport rather than tracking <see cref="RowCount"/>. The pool is only ever
+		/// resized during layout, so there is no live value to report.
+		/// </summary>
+		public int PoolSize => _pool.Count;
+
+		/// <summary>Brush behind every other row, or null for no banding.</summary>
+		public IBrush? AlternateRowBackground
+		{
+			get => _alternateRowBackground;
+			set => SetRowBrush(ref _alternateRowBackground, value);
+		}
+
+		/// <summary>Brush behind an unselected row under the mouse, or null for no hover highlight.</summary>
+		public IBrush? RowHoverBackground
+		{
+			get => _rowHoverBackground;
+			set => SetRowBrush(ref _rowHoverBackground, value);
+		}
+
+		/// <summary>Brush behind a selected row.</summary>
+		public IBrush? SelectionBackground
+		{
+			get => _selectionBackground;
+			set => SetRowBrush(ref _selectionBackground, value);
+		}
+
+		/// <summary>
+		/// Brush behind a selected row under the mouse. Null falls back to
+		/// <see cref="SelectionBackground"/>, so hovering a selected row never makes it look unselected.
+		/// </summary>
+		public IBrush? SelectionHoverBackground
+		{
+			get => _selectionHoverBackground;
+			set => SetRowBrush(ref _selectionHoverBackground, value);
+		}
 
 		/// <summary>Shown in place of the rows when there are none and none are coming.</summary>
 		public Func<Widget>? EmptyTemplate { get; set; }
@@ -306,6 +380,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			var viewportBounds = LayoutChrome(bounds);
 			_viewportBounds = viewportBounds;
 
+			ClampHorizontalScroll(viewportBounds.Width);
 			ClampScroll(viewportBounds.Height);
 			UpdateScrollBars(bounds, viewportBounds);
 			UpdateStateOverlay(bounds);
@@ -339,6 +414,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			internal set
 			{
+				if (base.Desktop != null)
+				{
+					base.Desktop.TouchMoved -= DesktopTouchMoved;
+					base.Desktop.TouchUp -= DesktopTouchUp;
+				}
+
 				if (value == null)
 				{
 					// A source outlives the table that showed it, so its event would keep a removed table
@@ -351,6 +432,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 				if (value != null)
 				{
+					// A missed unsubscribe here leaks the whole table through Desktop's event.
+					value.TouchMoved += DesktopTouchMoved;
+					value.TouchUp += DesktopTouchUp;
 					HookSource();
 				}
 			}
@@ -368,9 +452,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 				_scrollBars.ApplyStyle(tableStyle.ScrollStyle);
 			}
 
-			_alternateRowBackground = tableStyle.AlternateRowBackground;
-			_selectionBackground = tableStyle.SelectionBackground;
-			_selectionHoverBackground = tableStyle.SelectionHoverBackground;
+			AlternateRowBackground = tableStyle.AlternateRowBackground;
+			RowHoverBackground = tableStyle.RowHoverBackground;
+			SelectionBackground = tableStyle.SelectionBackground;
+			SelectionHoverBackground = tableStyle.SelectionHoverBackground;
 			_defaultRowHeight = tableStyle.DefaultRowHeight > 0 ? tableStyle.DefaultRowHeight : 1;
 
 			RebuildExtentMap();
@@ -388,6 +473,21 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="desired">Size the content wants, or 0 when it is not known yet.</param>
 		/// <param name="available">Size the parent offers.</param>
 		/// <returns>The smaller of the two, never negative.</returns>
+		/// <summary>
+		/// Assigns a row brush and schedules a rebind, since the brushes are applied per row during
+		/// binding rather than read back on each paint.
+		/// </summary>
+		private void SetRowBrush(ref IBrush? field, IBrush? value)
+		{
+			if (ReferenceEquals(field, value))
+			{
+				return;
+			}
+
+			field = value;
+			InvalidateArrange();
+		}
+
 		private static int Cap(int desired, int available)
 		{
 			if (available < 0)

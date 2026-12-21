@@ -225,18 +225,20 @@ namespace Myra.Graphics2D.UI.Virtualization
 			SetSelectedRange(Math.Min(fromIndex, toIndex), Math.Max(fromIndex, toIndex), true);
 		}
 
-		/// <inheritdoc />
-		public override void OnTouchDown(TouchEventArgs args)
+		/// <summary>
+		/// Applies a click to the selection. Called from the touch handler only once the scrollbars have
+		/// declined the touch, so dragging a thumb never also picks a row.
+		/// </summary>
+		/// <param name="args">The touch.</param>
+		/// <param name="localPoint">Touch position in the table's coordinates.</param>
+		private void HandleSelectionTouch(TouchEventArgs args, Point localPoint)
 		{
-			base.OnTouchDown(args);
-
 			if (args.Button != TouchButton.Left || TableSelectionMode == TableSelectionMode.None || Desktop == null)
 			{
 				return;
 			}
 
-			var touchPosition = Desktop.TouchPosition;
-			if (touchPosition == null || !TryRowAt(ToLocal(touchPosition.Value), out var index))
+			if (!TryRowAt(localPoint, out var index))
 			{
 				return;
 			}

@@ -36,6 +36,11 @@ namespace Myra.Graphics2D.UI.Styles
 		public IBrush AlternateRowBackground { get; set; }
 
 		/// <summary>
+		/// Gets or sets the brush painted behind an unselected row under the mouse.
+		/// </summary>
+		public IBrush RowHoverBackground { get; set; }
+
+		/// <summary>
 		/// Gets or sets the row height the table starts from, before it has measured anything.
 		/// Must be positive: it seeds the extent map, whose minimum row height divides the pool size.
 		/// </summary>
@@ -61,6 +66,7 @@ namespace Myra.Graphics2D.UI.Styles
 			SelectionBackground = style.SelectionBackground;
 			SelectionHoverBackground = style.SelectionHoverBackground;
 			AlternateRowBackground = style.AlternateRowBackground;
+			RowHoverBackground = style.RowHoverBackground;
 			DefaultRowHeight = style.DefaultRowHeight;
 		}
 

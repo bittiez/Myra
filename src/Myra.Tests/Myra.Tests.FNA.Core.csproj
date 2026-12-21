@@ -35,6 +35,7 @@
     <Compile Include="Virtualization\VirtualTableTests.cs" />
     <Compile Include="Virtualization\VirtualTableSourceTests.cs" />
     <Compile Include="Virtualization\VirtualTableSelectionTests.cs" />
+    <Compile Include="Virtualization\VirtualTableScrollingTests.cs" />
     <Compile Include="Virtualization\TableSourceTests.cs" />
     <Compile Include="TouchAndWheelInputTests.cs" />
     <Compile Include="WidgetChildrenTests.cs" />

@@ -329,6 +329,19 @@ namespace Myra.Tests.Virtualization
 		#region Query
 
 		[Test]
+		public void RowCountIsCorrectBeforeTheNextLayoutPass()
+		{
+			// The trap this guards: RowCount used to report what the last layout pass bound against, so
+			// reading it straight after assigning a filter gave the pre-filter number.
+			var table = MakeTable(MakeRows(100), out _);
+			Assert.AreEqual(100, table.RowCount);
+
+			table.Filter = Columns.Level().GreaterOrEqual(90);
+
+			Assert.AreEqual(10, table.RowCount, "no render has happened yet and the count must still be right");
+		}
+
+		[Test]
 		public void AFilterReachesTheSourceInTheSamePass()
 		{
 			var table = MakeTable(MakeRows(100), out var desktop);
