@@ -1,0 +1,568 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using Myra.Events;
+
+namespace Myra.Graphics2D.UI.Virtualization
+{
+	// Selection: the rule, its mutators, and the click handling that drives them.
+	partial class VirtualTable<T>
+	{
+		#region Public events
+
+		/// <summary>Raised whenever the selection rule changes.</summary>
+		public event EventHandler? SelectionChanged;
+
+		#endregion
+
+		#region Private members
+
+		/// <summary>
+		/// False when <see cref="_selectionKeys"/> lists what is selected, true when it lists exclusions
+		/// from everything. Inverting is what makes "select all" O(1) over a source that has loaded
+		/// almost none of its rows.
+		/// </summary>
+		private bool _inverted;
+
+		private readonly HashSet<object> _selectionKeys = new HashSet<object>();
+		private readonly List<PendingSelection> _pendingSelections = new List<PendingSelection>();
+		private int _rangeAnchor = -1;
+
+		#endregion
+
+		#region Public accessors
+
+		/// <summary>How many rows the user may select.</summary>
+		public TableSelectionMode TableSelectionMode { get; set; } = TableSelectionMode.Single;
+
+		/// <summary>
+		/// The selection as a rule. A fresh immutable snapshot each time, which copies the key set -
+		/// hold on to one rather than reading this in a loop.
+		/// </summary>
+		public TableSelection Selection
+		{
+			get
+			{
+				var keys = new object[_selectionKeys.Count];
+				_selectionKeys.CopyTo(keys);
+
+				return new TableSelection(_inverted, keys, SelectedCount(), Filter, SortSnapshot());
+			}
+		}
+
+		/// <summary>
+		/// How much of the table is selected. O(1), and honest about an inverted selection whose
+		/// exclusions have not all resolved yet.
+		/// </summary>
+		public TableSelectionState State
+		{
+			get
+			{
+				if (TableSelectionMode == TableSelectionMode.None)
+				{
+					return TableSelectionState.None;
+				}
+
+				var named = _selectionKeys.Count + _pendingSelections.Count;
+
+				if (_inverted)
+				{
+					return named == 0 ? TableSelectionState.All : TableSelectionState.Some;
+				}
+
+				if (named == 0)
+				{
+					return TableSelectionState.None;
+				}
+
+				var total = _source?.TotalCount;
+
+				return total.HasValue && _selectionKeys.Count >= total.Value && _pendingSelections.Count == 0
+					? TableSelectionState.All
+					: TableSelectionState.Some;
+			}
+		}
+
+		/// <summary>
+		/// The selected rows, as far as they can be named.
+		/// <para>
+		/// <b>Partial whenever <see cref="TableSelection.IsInverted"/>.</b> An inverted rule covers rows
+		/// the table has never seen, so only resident ones can be tested against the exclusions - and
+		/// doing so walks every loaded row. Use <see cref="Selection"/> when you want the whole answer.
+		/// </para>
+		/// </summary>
+		public IReadOnlyList<SelectedRow<T>> SelectedRows
+		{
+			get
+			{
+				var result = new List<SelectedRow<T>>();
+				var source = _source;
+				if (source == null)
+				{
+					return result;
+				}
+
+				if (_inverted)
+				{
+					for (var index = 0; index < source.LoadedCount; index++)
+					{
+						if (IsSelected(index))
+						{
+							result.Add(Materialize(source, index, source.GetKey(index)));
+						}
+					}
+
+					return result;
+				}
+
+				foreach (var key in _selectionKeys)
+				{
+					if (source.TryGetIndexOf(key, out var index))
+					{
+						result.Add(Materialize(source, index, key));
+					}
+					else
+					{
+						result.Add(new SelectedRow<T>(-1, key, false, default));
+					}
+				}
+
+				return result;
+			}
+		}
+
+		/// <summary>Selected rows whose data is loaded. Skips anything that cannot be materialized.</summary>
+		public IEnumerable<T> SelectedItems
+		{
+			get
+			{
+				foreach (var row in SelectedRows)
+				{
+					if (row.IsLoaded)
+					{
+						yield return row.Item!;
+					}
+				}
+			}
+		}
+
+		#endregion
+
+		#region Public methods
+
+		/// <summary>
+		/// Selects every row, including those never loaded, by inverting the rule rather than listing
+		/// anything. O(1) and fetches nothing. Only meaningful under <see cref="TableSelectionMode.Multi"/>.
+		/// </summary>
+		public void SelectAll()
+		{
+			if (TableSelectionMode != TableSelectionMode.Multi || (_inverted && _selectionKeys.Count == 0))
+			{
+				return;
+			}
+
+			_inverted = true;
+			_selectionKeys.Clear();
+			_pendingSelections.Clear();
+
+			RaiseSelectionChanged();
+		}
+
+		/// <summary>Selects nothing.</summary>
+		public void ClearSelection()
+		{
+			if (!_inverted && _selectionKeys.Count == 0 && _pendingSelections.Count == 0)
+			{
+				return;
+			}
+
+			_inverted = false;
+			_selectionKeys.Clear();
+			_pendingSelections.Clear();
+
+			RaiseSelectionChanged();
+		}
+
+		/// <summary>Adds one row to the selection.</summary>
+		/// <param name="index">Row to select.</param>
+		public void Select(int index)
+		{
+			if (TableSelectionMode == TableSelectionMode.Single)
+			{
+				SelectOnly(index);
+
+				return;
+			}
+
+			SetSelectedRange(index, index, true);
+		}
+
+		/// <summary>Removes one row from the selection.</summary>
+		/// <param name="index">Row to deselect.</param>
+		public void Deselect(int index) => SetSelectedRange(index, index, false);
+
+		/// <summary>
+		/// Selects an inclusive range of rows. Rows with no key yet are recorded as pending and join the
+		/// selection as their pages arrive.
+		/// </summary>
+		/// <param name="fromIndex">One end of the range.</param>
+		/// <param name="toIndex">The other end.</param>
+		/// <remarks>
+		/// Costs one key lookup per row and one set entry per selected row, so a range over a very large
+		/// table is genuinely expensive. <see cref="SelectAll"/> plus exclusions is the O(1) alternative.
+		/// </remarks>
+		public void SelectRange(int fromIndex, int toIndex)
+		{
+			if (TableSelectionMode != TableSelectionMode.Multi)
+			{
+				Select(toIndex);
+
+				return;
+			}
+
+			SetSelectedRange(Math.Min(fromIndex, toIndex), Math.Max(fromIndex, toIndex), true);
+		}
+
+		/// <inheritdoc />
+		public override void OnTouchDown(TouchEventArgs args)
+		{
+			base.OnTouchDown(args);
+
+			if (args.Button != TouchButton.Left || TableSelectionMode == TableSelectionMode.None || Desktop == null)
+			{
+				return;
+			}
+
+			var touchPosition = Desktop.TouchPosition;
+			if (touchPosition == null || !TryRowAt(ToLocal(touchPosition.Value), out var index))
+			{
+				return;
+			}
+
+			var multi = TableSelectionMode == TableSelectionMode.Multi;
+
+			// Shift extends from the anchor and deliberately leaves it where it is, so a run of
+			// shift-clicks keeps growing the same range rather than walking it.
+			if (multi && Desktop.IsShiftDown && _rangeAnchor >= 0)
+			{
+				SelectRange(_rangeAnchor, index);
+
+				return;
+			}
+
+			if (multi && Desktop.IsControlDown)
+			{
+				SetSelectedRange(index, index, !IsSelected(index));
+				_rangeAnchor = index;
+
+				return;
+			}
+
+			SelectOnly(index);
+			_rangeAnchor = index;
+		}
+
+		#endregion
+
+		#region Internal methods
+
+		/// <summary>
+		/// Whether a row is selected under the current rule. Consults pending entries too: a row the user
+		/// has chosen is selected from that moment, even though no key exists yet to record it under.
+		/// </summary>
+		/// <param name="index">Row to test.</param>
+		/// <returns>True when selected.</returns>
+		internal bool IsSelected(int index)
+		{
+			if (TableSelectionMode == TableSelectionMode.None)
+			{
+				return false;
+			}
+
+			var selected = _inverted;
+
+			var key = _source?.GetKey(index);
+			if (key != null)
+			{
+				selected = _selectionKeys.Contains(key) != _inverted;
+			}
+
+			for (var i = 0; i < _pendingSelections.Count; i++)
+			{
+				var pending = _pendingSelections[i];
+				if (index >= pending.From && index <= pending.To)
+				{
+					selected = pending.Add != _inverted;
+				}
+			}
+
+			return selected;
+		}
+
+		#endregion
+
+		#region Private methods
+
+		private void SelectOnly(int index)
+		{
+			_inverted = false;
+			_selectionKeys.Clear();
+			_pendingSelections.Clear();
+
+			SetSelectedRange(index, index, true);
+			RaiseSelectionChanged();
+		}
+
+		/// <summary>
+		/// The one selection primitive. Under an inverted rule the key set holds exclusions, so selecting
+		/// removes from it and deselecting adds - which is why intent is tracked as "add the key" rather
+		/// than as "select".
+		/// </summary>
+		/// <param name="from">First row, inclusive.</param>
+		/// <param name="to">Last row, inclusive.</param>
+		/// <param name="selected">Whether the rows end up selected.</param>
+		private void SetSelectedRange(int from, int to, bool selected)
+		{
+			if (TableSelectionMode == TableSelectionMode.None)
+			{
+				return;
+			}
+
+			var rowCount = CurrentRowCount();
+			if (from < 0)
+			{
+				from = 0;
+			}
+
+			if (to > rowCount - 1)
+			{
+				to = rowCount - 1;
+			}
+
+			if (from > to)
+			{
+				return;
+			}
+
+			var add = selected != _inverted;
+			var source = _source;
+			var changed = false;
+			var unresolved = 0;
+
+			for (var index = from; index <= to; index++)
+			{
+				var key = source?.GetKey(index);
+				if (key == null)
+				{
+					unresolved++;
+
+					continue;
+				}
+
+				changed |= add ? _selectionKeys.Add(key) : _selectionKeys.Remove(key);
+			}
+
+			if (unresolved > 0)
+			{
+				_pendingSelections.Add(new PendingSelection(from, to, add, unresolved));
+				changed = true;
+			}
+
+			if (changed)
+			{
+				RaiseSelectionChanged();
+			}
+		}
+
+		/// <summary>
+		/// Records keys for rows a freshly arrived page made resident, completing selections the user made
+		/// before the data existed.
+		/// </summary>
+		/// <param name="start">First row the page supplied.</param>
+		/// <param name="count">How many rows it supplied.</param>
+		private void ResolvePendingSelections(int start, int count)
+		{
+			if (_pendingSelections.Count == 0 || count <= 0)
+			{
+				return;
+			}
+
+			var source = _source;
+			if (source == null)
+			{
+				return;
+			}
+
+			var changed = false;
+
+			for (var i = _pendingSelections.Count - 1; i >= 0; i--)
+			{
+				var pending = _pendingSelections[i];
+				var from = Math.Max(pending.From, start);
+				var to = Math.Min(pending.To, start + count - 1);
+				var resolved = 0;
+
+				for (var index = from; index <= to; index++)
+				{
+					var key = source.GetKey(index);
+					if (key == null)
+					{
+						continue;
+					}
+
+					resolved++;
+					changed |= pending.Add ? _selectionKeys.Add(key) : _selectionKeys.Remove(key);
+				}
+
+				if (resolved == 0)
+				{
+					continue;
+				}
+
+				// Approximate: a page redelivering rows already counted would retire the entry early, and
+				// the only visible effect is TableSelectionState settling one step sooner than it should.
+				var remaining = pending.Unresolved - resolved;
+				if (remaining <= 0)
+				{
+					_pendingSelections.RemoveAt(i);
+				}
+				else
+				{
+					_pendingSelections[i] = new PendingSelection(pending.From, pending.To, pending.Add, remaining);
+				}
+			}
+
+			if (changed)
+			{
+				RaiseSelectionChanged();
+			}
+		}
+
+		/// <summary>Drops the whole rule. A reorder or a new filter makes every recorded index meaningless.</summary>
+		private void ResetSelection()
+		{
+			var hadSelection = _inverted || _selectionKeys.Count > 0 || _pendingSelections.Count > 0;
+
+			_inverted = false;
+			_selectionKeys.Clear();
+			_pendingSelections.Clear();
+			_rangeAnchor = -1;
+
+			if (hadSelection)
+			{
+				RaiseSelectionChanged();
+			}
+		}
+
+		/// <summary>
+		/// Announces a changed rule and schedules a rebind, so the rows repaint. Arrange-only on purpose:
+		/// nothing about the selection changes any widget's size.
+		/// </summary>
+		private void RaiseSelectionChanged()
+		{
+			InvalidateArrange();
+			SelectionChanged?.Invoke(this, EventArgs.Empty);
+		}
+
+		private int? SelectedCount()
+		{
+			if (!_inverted)
+			{
+				return _selectionKeys.Count;
+			}
+
+			var total = _source?.TotalCount;
+			if (total == null)
+			{
+				return null;
+			}
+
+			var count = total.Value - _selectionKeys.Count;
+
+			return count < 0 ? 0 : count;
+		}
+
+		private int CurrentRowCount()
+		{
+			var source = _source;
+
+			return source == null ? 0 : source.TotalCount ?? source.LoadedCount;
+		}
+
+		private SortSpec<T>[] SortSnapshot()
+		{
+			if (Sort.Count == 0)
+			{
+				return Array.Empty<SortSpec<T>>();
+			}
+
+			var copy = new SortSpec<T>[Sort.Count];
+			for (var i = 0; i < copy.Length; i++)
+			{
+				copy[i] = Sort[i];
+			}
+
+			return copy;
+		}
+
+		private static SelectedRow<T> Materialize(ITableSource<T> source, int index, object? key)
+		{
+			var loaded = source.TryGetRow(index, out var item);
+
+			return new SelectedRow<T>(index, key, loaded, loaded ? item : default);
+		}
+
+		/// <summary>Finds the row under a point in the table's own coordinates.</summary>
+		/// <param name="localPoint">Point to test.</param>
+		/// <param name="index">The row index, or -1.</param>
+		/// <returns>False when the point is outside the rows.</returns>
+		private bool TryRowAt(Point localPoint, out int index)
+		{
+			index = -1;
+
+			var map = _virtualizer.ExtentMap;
+			if (map == null || map.Count == 0 || !_viewportBounds.Contains(localPoint))
+			{
+				return false;
+			}
+
+			var offset = _scrollOffset + (localPoint.Y - _viewportBounds.Y);
+			if (offset < 0 || offset >= map.Extent)
+			{
+				return false;
+			}
+
+			index = map.IndexAt(offset);
+
+			return index < _bindableMax;
+		}
+
+		/// <summary>One recorded decision whose rows did not all have keys yet.</summary>
+		private readonly struct PendingSelection
+		{
+			/// <summary>First row, inclusive.</summary>
+			public int From { get; }
+
+			/// <summary>Last row, inclusive.</summary>
+			public int To { get; }
+
+			/// <summary>True to add each resolved key to the key set, false to remove it.</summary>
+			public bool Add { get; }
+
+			/// <summary>Rows still waiting for a key, used to retire the entry once they all have one.</summary>
+			public int Unresolved { get; }
+
+			public PendingSelection(int from, int to, bool add, int unresolved)
+			{
+				From = from;
+				To = to;
+				Add = add;
+				Unresolved = unresolved;
+			}
+		}
+
+		#endregion
+	}
+}

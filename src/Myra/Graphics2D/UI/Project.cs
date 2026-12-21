@@ -307,7 +307,12 @@ namespace Myra.Graphics2D.UI
 		{
 			// Collect widget assemblies: both Myra core types and user-supplied custom widgets
 			Dictionary<Assembly, string[]> assemblies = new Dictionary<Assembly, string[]>(ExtraWidgetAssembliesAndNamespaces);
-			assemblies.Add(typeof(Widget).Assembly, new string[] { typeof(Widget).Namespace, typeof(PropertyGrid).Namespace });
+			assemblies.Add(typeof(Widget).Assembly, new string[]
+			{
+				typeof(Widget).Namespace,
+				typeof(PropertyGrid).Namespace,
+				typeof(Virtualization.VirtualTable).Namespace
+			});
 
 			return new LoadContext
 			{

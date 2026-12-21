@@ -23,6 +23,19 @@
     <Compile Include="PropertyGridResetAndModifiedTests.cs" />
     <Compile Include="SearchableComboBoxTests.cs" />
     <Compile Include="SearchStrategyTests.cs" />
+    <Compile Include="Virtualization\ExtentMapTests.cs" />
+    <Compile Include="Virtualization\FakeTableSource.cs" />
+    <Compile Include="Virtualization\MyraAssumptionsTests.cs" />
+    <Compile Include="Virtualization\ColumnTests.cs" />
+    <Compile Include="Virtualization\ColumnWidthsTests.cs" />
+    <Compile Include="Virtualization\FilterTests.cs" />
+    <Compile Include="Virtualization\ScrollBarsTests.cs" />
+    <Compile Include="Virtualization\RowVirtualizerTests.cs" />
+    <Compile Include="Virtualization\VirtualTableStyleTests.cs" />
+    <Compile Include="Virtualization\VirtualTableTests.cs" />
+    <Compile Include="Virtualization\VirtualTableSourceTests.cs" />
+    <Compile Include="Virtualization\VirtualTableSelectionTests.cs" />
+    <Compile Include="Virtualization\TableSourceTests.cs" />
     <Compile Include="TouchAndWheelInputTests.cs" />
     <Compile Include="WidgetChildrenTests.cs" />
   </ItemGroup>

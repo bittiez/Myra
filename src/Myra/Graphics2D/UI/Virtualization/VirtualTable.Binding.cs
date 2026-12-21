@@ -1,0 +1,393 @@
+#nullable enable
+
+using System;
+using Microsoft.Xna.Framework;
+
+namespace Myra.Graphics2D.UI.Virtualization
+{
+	// Column arrays, the sizing sampler, the row pool and the bind loop.
+	partial class VirtualTable<T>
+	{
+		#region Columns and sizing
+
+		/// <summary>Resizes the per-column arrays and rebuilds cells after a column collection change.</summary>
+		private void EnsureColumnArrays()
+		{
+			if (!_cellsDirty && _sizings.Length == Columns.Count)
+			{
+				RefreshSizings();
+
+				return;
+			}
+
+			_sizings = new ColumnSizing[Columns.Count];
+			_autoWidths = new int[Columns.Count];
+			_columnWidths = new int[Columns.Count];
+
+			RefreshSizings();
+			RebuildCells();
+
+			_cellsDirty = false;
+		}
+
+		private void RefreshSizings()
+		{
+			for (var i = 0; i < Columns.Count; i++)
+			{
+				_sizings[i] = Columns[i].Sizing;
+			}
+		}
+
+		private void RebuildCells()
+		{
+			for (var i = 0; i < _pool.Count; i++)
+			{
+				_pool[i].BuildCells(CreateCells());
+				_pool[i].AttachColumnWidths(_columnWidths);
+			}
+
+			_sampleRow = null;
+		}
+
+		private Widget[] CreateCells()
+		{
+			var cells = new Widget[Columns.Count];
+			for (var i = 0; i < cells.Length; i++)
+			{
+				cells[i] = Columns[i].CreateCell();
+			}
+
+			return cells;
+		}
+
+		private void RebuildExtentMap()
+		{
+			// The per-item floor comes from the sizing, never from the style's seed height: the map raises
+			// any height below its minimum, so a seed of 20 would silently turn every 10px row into 20.
+			_virtualizer.ExtentMap = _rowSizing.Type == RowSizingType.PerItem
+				? new PrefixSumExtentMap(HeightOfRow, Math.Max(1, _rowSizing.Value))
+				: new UniformExtentMap(UniformHeight());
+		}
+
+		private int UniformHeight() =>
+			_rowSizing.Type == RowSizingType.Pixels && _rowSizing.Value > 0 ? _rowSizing.Value : Math.Max(1, _defaultRowHeight);
+
+		/// <summary>
+		/// Height of one row under <see cref="RowSizingType.PerItem"/>.
+		/// </summary>
+		/// <param name="index">Row index.</param>
+		/// <returns>The height.</returns>
+		/// <exception cref="InvalidOperationException">No provider is set, or the row is not resident -
+		/// a height cannot be derived from an item the source has not supplied.</exception>
+		private int HeightOfRow(int index)
+		{
+			var provider = RowHeightProvider;
+			if (provider == null)
+			{
+				throw new InvalidOperationException(
+					"RowSizing.PerItem requires RowHeightProvider to be set.");
+			}
+
+			if (_source == null || !_source.TryGetRow(index, out var item))
+			{
+				throw new InvalidOperationException(
+					$"RowSizing.PerItem cannot size row {index}, which is not resident. " +
+					"Per-item heights need every row loaded; use a uniform height with an on-demand source.");
+			}
+
+			return provider(item);
+		}
+
+		/// <summary>
+		/// Measures a page of real rows to settle the automatic row height and column widths, once, and
+		/// freezes the result. Re-runs on a style, column or query change - never on page arrival, which
+		/// would make a streaming table's columns jitter on every append.
+		/// </summary>
+		private void SampleIfNeeded()
+		{
+			if (!_sampleDirty)
+			{
+				return;
+			}
+
+			_sampleDirty = false;
+
+			var sampleHeight = _rowSizing.Type == RowSizingType.Auto;
+			var sampleWidths = NeedsAutoWidths();
+
+			if (!sampleHeight && !sampleWidths)
+			{
+				return;
+			}
+
+			var source = _source;
+			if (source == null || Columns.Count == 0)
+			{
+				return;
+			}
+
+			var samples = Math.Min(SampleCount(), source.LoadedCount);
+			if (samples <= 0)
+			{
+				_sampleDirty = true;
+
+				return;
+			}
+
+			var row = EnsureSampleRow();
+			var rowHeight = 0;
+			Array.Clear(_autoWidths, 0, _autoWidths.Length);
+
+			for (var index = 0; index < samples; index++)
+			{
+				if (!source.TryGetRow(index, out var item))
+				{
+					continue;
+				}
+
+				for (var column = 0; column < Columns.Count; column++)
+				{
+					Columns[column].Bind(row.GetCell(column), item);
+				}
+
+				var size = row.Measure(new Point(int.MaxValue / 2, int.MaxValue / 2));
+				if (size.Y > rowHeight)
+				{
+					rowHeight = size.Y;
+				}
+
+				var cellSizes = row.LastCellSizes;
+				for (var column = 0; column < cellSizes.Count && column < _autoWidths.Length; column++)
+				{
+					if (cellSizes[column].X > _autoWidths[column])
+					{
+						_autoWidths[column] = cellSizes[column].X;
+					}
+				}
+			}
+
+			if (sampleHeight && rowHeight > 0 && _virtualizer.ExtentMap is UniformExtentMap uniform)
+			{
+				uniform.RowHeight = rowHeight;
+			}
+		}
+
+		private bool NeedsAutoWidths()
+		{
+			for (var i = 0; i < _sizings.Length; i++)
+			{
+				if (_sizings[i].Type == ColumnSizingType.Auto)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		private int SampleCount()
+		{
+			var requested = _rowSizing.Type == RowSizingType.Auto ? _rowSizing.Value : 0;
+
+			for (var i = 0; i < _sizings.Length; i++)
+			{
+				if (_sizings[i].Type == ColumnSizingType.Auto && _sizings[i].Value > requested)
+				{
+					requested = (int)_sizings[i].Value;
+				}
+			}
+
+			return requested > 0 ? requested : DefaultSampleRows;
+		}
+
+		/// <summary>
+		/// One scratch row, measured unconstrained so cells report their natural width. Kept out of the
+		/// pool so sampling never changes how many slots exist.
+		/// </summary>
+		private VirtualTableRow EnsureSampleRow()
+		{
+			if (_sampleRow != null)
+			{
+				return _sampleRow;
+			}
+
+			_sampleRow = new VirtualTableRow();
+			_sampleRow.BuildCells(CreateCells());
+			_sampleRow.AttachColumnWidths(null);
+
+			return _sampleRow;
+		}
+
+		#endregion
+		#region Pool and binding
+
+		private void BindVisibleRows(Rectangle viewportBounds)
+		{
+			var source = _source;
+			if (source == null)
+			{
+				return;
+			}
+
+			EnsurePoolSize(_virtualizer.RequiredPoolSize(viewportBounds.Height, Overscan));
+			if (_pool.Count == 0)
+			{
+				return;
+			}
+
+			_virtualizer.ComputeWindow(viewportBounds.Height, Overscan, _bindableMax, out var first, out var last);
+
+			var map = _virtualizer.ExtentMap!;
+			var rowWidth = Math.Max(_totalColumnWidth, viewportBounds.Width);
+
+			// Mandatory, not an optimisation: Label.Text invalidates measure, which would otherwise walk
+			// to the root and dirty the whole layout once per cell per scroll tick.
+			SuppressInvalidateMeasure = true;
+			try
+			{
+				for (var slot = 0; slot < _pool.Count; slot++)
+				{
+					var row = _pool[slot];
+					var index = first + slot;
+
+					if (index > last || index >= _bindableMax)
+					{
+						row.Visible = false;
+						row.RowIndex = -1;
+
+						continue;
+					}
+
+					row.Visible = true;
+					ReleaseFocusOnRecycle(row, index);
+
+					if (index < _rowCount && source.TryGetRow(index, out var item))
+					{
+						BindRow(row, index, item);
+					}
+					else
+					{
+						BindPlaceholderRow(row, index);
+					}
+
+					var top = map.OffsetOf(index) - _scrollOffset;
+					var height = map.OffsetOf(index + 1) - map.OffsetOf(index);
+
+					row.Arrange(new Rectangle(0, top, rowWidth, height));
+				}
+			}
+			finally
+			{
+				SuppressInvalidateMeasure = false;
+			}
+
+			_lastWindowOffset = first;
+			_lastWindowLimit = last >= first ? last - first + 1 : 0;
+		}
+
+		private void BindRow(VirtualTableRow row, int index, T item)
+		{
+			for (var column = 0; column < Columns.Count; column++)
+			{
+				Columns[column].Bind(row.GetCell(column), item);
+			}
+
+			row.RowIndex = index;
+			ApplyRowVisualState(row, index);
+		}
+
+		/// <summary>
+		/// Empties a row whose data has not arrived, or which sits in the unknown-count pad. The two are
+		/// behaviourally the same - past what is loaded, fetch pending - so they share this path.
+		/// </summary>
+		private void BindPlaceholderRow(VirtualTableRow row, int index)
+		{
+			for (var column = 0; column < Columns.Count; column++)
+			{
+				Columns[column].BindPlaceholder(row.GetCell(column));
+			}
+
+			row.RowIndex = index;
+			ApplyRowVisualState(row, index);
+		}
+
+		/// <summary>
+		/// Paints a row for its index and selection state. The hover brush goes on
+		/// <c>OverBackground</c> rather than being applied here, because Myra already swaps to it while
+		/// the mouse is inside - deciding hover during arrange would always be a frame stale.
+		/// </summary>
+		private void ApplyRowVisualState(VirtualTableRow row, int index)
+		{
+			if (IsSelected(index))
+			{
+				row.Background = _selectionBackground;
+				row.OverBackground = _selectionHoverBackground ?? _selectionBackground;
+
+				return;
+			}
+
+			row.Background = (index & 1) == 1 ? _alternateRowBackground : null;
+			row.OverBackground = null;
+		}
+
+		/// <summary>
+		/// Drops keyboard focus held inside a slot about to show a different row. Pinning the focused row
+		/// out of the pool was the alternative, and it makes the pool size variable - so an in-cell editor
+		/// loses focus when it scrolls out of view.
+		/// </summary>
+		private void ReleaseFocusOnRecycle(VirtualTableRow row, int index)
+		{
+			if (row.RowIndex == index || Desktop == null)
+			{
+				return;
+			}
+
+			for (var focused = Desktop.FocusedKeyboardWidget; focused != null; focused = focused.Parent)
+			{
+				if (ReferenceEquals(focused, row))
+				{
+					Desktop.FocusedKeyboardWidget = null;
+
+					return;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Grows or shrinks the pool. Mutates <c>Children</c>, so it must only ever run when the viewport
+		/// resizes - a mutation per scroll tick would invalidate every ancestor's measure cache.
+		/// </summary>
+		/// <param name="required">Slots the viewport needs.</param>
+		private void EnsurePoolSize(int required)
+		{
+			if (required < 0)
+			{
+				required = 0;
+			}
+
+			while (_pool.Count > required)
+			{
+				var last = _pool.Count - 1;
+				_viewport.Children.Remove(_pool[last]);
+				_pool.RemoveAt(last);
+			}
+
+			while (_pool.Count < required)
+			{
+				var row = new VirtualTableRow
+				{
+					HorizontalAlignment = HorizontalAlignment.Stretch,
+					VerticalAlignment = VerticalAlignment.Stretch
+				};
+
+				row.BuildCells(CreateCells());
+				row.AttachColumnWidths(_columnWidths);
+
+				_pool.Add(row);
+				_viewport.Children.Add(row);
+			}
+		}
+
+		#endregion
+	}
+}

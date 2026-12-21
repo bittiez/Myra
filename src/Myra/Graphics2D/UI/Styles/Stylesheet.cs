@@ -297,6 +297,16 @@ namespace Myra.Graphics2D.UI.Styles
 		}
 
 		/// <summary>
+		/// Gets or sets the default style for virtualized table widgets.
+		/// </summary>
+		[XmlIgnore]
+		public VirtualTableStyle VirtualTableStyle
+		{
+			get => GetDefaultStyle(VirtualTableStyles);
+			set => SetDefaultStyle(VirtualTableStyles, value);
+		}
+
+		/// <summary>
 		/// Gets or sets the default style applied to DataGrid widgets.
 		/// </summary>
 		[XmlIgnore]
@@ -489,6 +499,11 @@ namespace Myra.Graphics2D.UI.Styles
 		public Dictionary<string, ScrollViewerStyle> ScrollViewerStyles { get; } = new Dictionary<string, ScrollViewerStyle>();
 
 		/// <summary>
+		/// Gets the dictionary of named virtualized table styles, keyed by style identifier.
+		/// </summary>
+		public Dictionary<string, VirtualTableStyle> VirtualTableStyles { get; } = new Dictionary<string, VirtualTableStyle>();
+
+		/// <summary>
 		/// Gets the dictionary of named DataGrid styles, keyed by style identifier.
 		/// </summary>
 		public Dictionary<string, DataGridStyle> DataGridStyles { get; } = new Dictionary<string, DataGridStyle>();
@@ -630,6 +645,7 @@ namespace Myra.Graphics2D.UI.Styles
 			CloneStylesTo(result, s => s.TabControlStyles);
 			CloneStylesTo(result, s => s.TreeStyles);
 			CloneStylesTo(result, s => s.ScrollViewerStyles);
+			CloneStylesTo(result, s => s.VirtualTableStyles);
 			CloneStylesTo(result, s => s.DataGridStyles);
 			CloneStylesTo(result, s => s.GridStyles);
 			CloneStylesTo(result, s => s.PanelStyles);

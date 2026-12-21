@@ -110,6 +110,13 @@
   <ScrollViewerStyles>
     <ScrollViewerStyle HorizontalScrollBackground="scroll-horizontal" HorizontalScrollKnob="scroll-knob-horizontal" VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" />
   </ScrollViewerStyles>
+  <VirtualTableStyles>
+    <VirtualTableStyle DefaultRowHeight="20" SelectionBackground="button-down" SelectionHoverBackground="button-over">
+      <ScrollStyle HorizontalScrollBackground="scroll-horizontal" HorizontalScrollKnob="scroll-knob-horizontal" VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" />
+      <HeaderStyle TextColor="White" Font="default-font" />
+      <TextCellStyle TextColor="White" Font="default-font" />
+    </VirtualTableStyle>
+  </VirtualTableStyles>
   <DataGridStyles>
     <DataGridStyle VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" GridLinesColor="Gray" ColumnSpacing="8" RowSpacing="8" SelectionBackground="button-down" SelectionHoverBackground="button-over" GridSelectionMode="Row" HoverIndexCanBeNull="True">
       <HeaderStyle SortImageTextSpacing="8" SortAscendingImage="select-up" SortDescendingImage="select-down" ContentPadding="8, 0" Background="button" OverBackground="button-over" PressedBackground="button-down">
