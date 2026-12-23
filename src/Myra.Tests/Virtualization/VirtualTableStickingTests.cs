@@ -130,6 +130,36 @@ namespace Myra.Tests.Virtualization
 			return table;
 		}
 
+		/// <summary>
+		/// Rows arriving must not move the width the table asks for. A host that sizes itself to its
+		/// content re-measures on every change, so a desired width that drifts with the row set resizes
+		/// the whole window each time rows land.
+		/// </summary>
+		[Test]
+		public void GrowingTheRowSetDoesNotMoveTheDesiredWidth()
+		{
+			var source = new GrowingSource();
+			source.Seed(1000);
+
+			var table = MakeTable(source, out var desktop);
+			table.ShowHeader = true;
+			table.Columns.Add(TableColumn.Number<Entry, int>("Level", e => e.Level, ColumnSizing.Pixels(70)));
+			table.Columns.Add(TableColumn.Text<Entry>("Flag", e => e.Name, ColumnSizing.Pixels(50)));
+			desktop.Render();
+
+			// The offer a content-sized host makes: far more than the columns want.
+			var offer = new Point(2000, ViewportHeight);
+			var seeded = table.Measure(offer).X;
+
+			source.Prepend(5);
+			Deliver(source, table, desktop);
+			Assert.AreEqual(seeded, table.Measure(offer).X, "prepending rows changed the width");
+
+			source.Append(20);
+			Deliver(source, table, desktop);
+			Assert.AreEqual(seeded, table.Measure(offer).X, "appending rows changed the width");
+		}
+
 		/// <summary>Signals the mailbox and lets the table drain, as a real arrival would.</summary>
 		private static void Deliver(GrowingSource source, VirtualTable<Entry> table, Desktop desktop)
 		{

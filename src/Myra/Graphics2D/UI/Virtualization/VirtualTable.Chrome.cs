@@ -13,16 +13,29 @@ namespace Myra.Graphics2D.UI.Virtualization
 	partial class VirtualTable<T>
 	{
 		/// <summary>Gap between a header caption and its sort marker.</summary>
-		private const int MarkerSpacingPx = 3;
+		private const int MarkerSpacingPx = 5;
+
+		/// <summary>Sort state of an unsorted column, which no <see cref="MarkerKey"/> can collide with.</summary>
+		private const int UnsortedMarkerKey = 0;
+
+		/// <summary>An offer nothing can fill, for asking a widget what it actually wants.</summary>
+		private static readonly Point UnboundedMeasure = new Point(int.MaxValue / 2, int.MaxValue / 2);
 
 		#region Private members
 
 		private readonly VirtualTableHeaderHost _headerHost = new VirtualTableHeaderHost();
 		private VirtualTableRow? _headerRow;
 		private Label[] _headerCaptions = Array.Empty<Label>();
-		private Label[] _headerMarkers = Array.Empty<Label>();
+		private Widget[] _headerMarkers = Array.Empty<Widget>();
+		private int[] _headerMarkerKeys = Array.Empty<int>();
 		private HorizontalStackPanel[] _headerGroups = Array.Empty<HorizontalStackPanel>();
 		private LabelStyle? _headerStyle;
+		private Func<SortSpec<T>, int, Widget>? _sortMarkerFactory;
+
+		/// <summary>Cached <see cref="MarkerReserve"/>; negative when it has to be measured again.</summary>
+		private int _markerReserve = -1;
+		private string _ascendingMarker = "\u2191";
+		private string _descendingMarker = "\u2193";
 		private int _headerHeight;
 		private bool _showHeader = true;
 
@@ -54,18 +67,91 @@ namespace Myra.Graphics2D.UI.Virtualization
 		public bool SortOnHeaderClick { get; set; } = true;
 
 		/// <summary>
-		/// Marker shown beside the header of the column sorted low to high.
+		/// Marker shown beside the header of the column sorted low to high. Ignored when
+		/// <see cref="SortMarkerFactory"/> is set.
 		/// </summary>
 		/// <remarks>
 		/// An arrow rather than a triangle. Myra's default font has no glyph for the small triangles
 		/// U+25B4/U+25BE - they measure as five pixels wide and draw nothing - and the display-sized
 		/// U+25B2/U+25BC pair is twice the ink of a capital letter. Verified by rendering each candidate
 		/// and counting pixels, since a measured width is no evidence that a glyph exists.
+		/// <para>
+		/// Only glyphs Myra's own font carries are safe here. A host whose font lacks them wants
+		/// <see cref="SortMarkerFactory"/> with a <see cref="SortMarkerWidget"/>, which draws rather than
+		/// types.
+		/// </para>
 		/// </remarks>
-		public string AscendingMarker { get; set; } = "\u2191";
+		public string AscendingMarker
+		{
+			get => _ascendingMarker;
 
-		/// <summary>Marker shown beside the header of the column sorted high to low.</summary>
-		public string DescendingMarker { get; set; } = "\u2193";
+			set
+			{
+				if (value == _ascendingMarker)
+				{
+					return;
+				}
+
+				_ascendingMarker = value;
+				_markerReserve = -1;
+				InvalidateMeasure();
+			}
+		}
+
+		/// <summary>
+		/// Marker shown beside the header of the column sorted high to low. Ignored when
+		/// <see cref="SortMarkerFactory"/> is set.
+		/// </summary>
+		public string DescendingMarker
+		{
+			get => _descendingMarker;
+
+			set
+			{
+				if (value == _descendingMarker)
+				{
+					return;
+				}
+
+				_descendingMarker = value;
+				_markerReserve = -1;
+				InvalidateMeasure();
+			}
+		}
+
+		/// <summary>
+		/// Builds the sort indicator for a sorted column, given its <see cref="SortSpec{T}"/> and its
+		/// position in <see cref="Sort"/> - zero for the primary key - so a multi-column sort can show
+		/// which key ranks where. Null uses the built-in glyph.
+		/// </summary>
+		/// <remarks>
+		/// Called when a column's sort state changes, not per pass, and the result is kept until it
+		/// changes again. The table owns the gap to the caption and overwrites the returned widget's left
+		/// margin.
+		/// </remarks>
+		public Func<SortSpec<T>, int, Widget>? SortMarkerFactory
+		{
+			get => _sortMarkerFactory;
+
+			set
+			{
+				if (value == _sortMarkerFactory)
+				{
+					return;
+				}
+
+				_sortMarkerFactory = value;
+
+				// Every marker was built by the old factory, so none of them can be reused.
+				for (var i = 0; i < _headerMarkerKeys.Length; i++)
+				{
+					_headerMarkerKeys[i] = UnsortedMarkerKey;
+					ReplaceMarker(i, CreateDefaultMarker());
+				}
+
+				InvalidateMeasure();
+			}
+		}
 
 		/// <summary>Brush behind the header row, or null to leave it unpainted.</summary>
 		public IBrush? HeaderBackground
@@ -105,7 +191,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			_headerCaptions = new Label[Columns.Count];
-			_headerMarkers = new Label[Columns.Count];
+			_headerMarkers = new Widget[Columns.Count];
+			_headerMarkerKeys = new int[Columns.Count];
 			_headerGroups = new HorizontalStackPanel[Columns.Count];
 
 			var cells = new Widget[Columns.Count];
@@ -120,9 +207,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		}
 
 		/// <summary>
-		/// Rewrites the header captions, appending a marker to whichever column is sorted. Cheap enough to
-		/// run per layout pass: the text only changes when the sort does, and an unchanged
-		/// <c>Label.Text</c> assignment does nothing.
+		/// Rewrites the header captions and points each column's sort marker at its current state. Cheap
+		/// enough to run per layout pass: nothing is rebuilt unless a column's sort state has moved, and an
+		/// unchanged <c>Label.Text</c> assignment does nothing.
 		/// </summary>
 		private void RefreshHeaderText()
 		{
@@ -131,36 +218,152 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
-			var unbounded = new Point(int.MaxValue / 2, int.MaxValue / 2);
-
 			for (var i = 0; i < Columns.Count; i++)
 			{
-				var marker = SortMarkerFor(Columns[i]);
+				var rank = SortRankOf(Columns[i]);
 
 				_headerCaptions[i].Text = Columns[i].Header;
-				_headerMarkers[i].Text = marker;
 				_headerGroups[i].HorizontalAlignment = Columns[i].HeaderAlignment;
+				ApplyMarker(i, rank);
 
 				// The caption is capped at what the marker leaves, so it ellipsizes rather than pushing
 				// the marker out of the column. Capping rather than padding keeps the two adjacent.
-				var reserved = marker.Length == 0 ? 0 : _headerMarkers[i].Measure(unbounded).X;
+				var reserved = MarkerReserve(i, rank);
 				var available = (i < _columnWidths.Length ? _columnWidths[i] : 0) - reserved;
 
 				_headerCaptions[i].MaxWidth = available > 0 ? available : 1;
 			}
 		}
 
-		private string SortMarkerFor(TableColumn<T> column)
+		/// <summary>
+		/// Width column <paramref name="index"/>'s caption gives up to the sort marker.
+		/// </summary>
+		/// <param name="index">Column position.</param>
+		/// <param name="rank">Position in <see cref="Sort"/>, or -1 when the column is not sorted.</param>
+		/// <returns>The reserved width, in pixels.</returns>
+		/// <remarks>
+		/// Held back whether or not the column is sorted, so sorting one never re-ellipsizes its caption:
+		/// a header that fits does so in both states, and one that does not shows it immediately rather
+		/// than on first click. The default glyph's width is known from the two markers; a widget from
+		/// <see cref="SortMarkerFactory"/> is not, since the table cannot build one for a column that has
+		/// no sort to describe - there, an unsorted column reserves nothing.
+		/// </remarks>
+		private int MarkerReserve(int index, int rank)
+		{
+			if (_sortMarkerFactory != null)
+			{
+				return rank < 0 ? 0 : _headerMarkers[index].Measure(UnboundedMeasure).X;
+			}
+
+			if (_markerReserve < 0)
+			{
+				// A free label, not the header's own: measuring that one would mean rewriting its text
+				// twice per pass, and Label dirties its measure cache on every text change.
+				var gauge = CreateDefaultMarker();
+				gauge.Visible = true;
+				gauge.Text = AscendingMarker;
+				var ascending = gauge.Measure(UnboundedMeasure).X;
+				gauge.Text = DescendingMarker;
+
+				_markerReserve = Math.Max(ascending, gauge.Measure(UnboundedMeasure).X) + MarkerSpacingPx;
+			}
+
+			return _markerReserve;
+		}
+
+		/// <summary>
+		/// Brings column <paramref name="index"/>'s marker in line with its sort state.
+		/// </summary>
+		/// <param name="index">Column position.</param>
+		/// <param name="rank">Position in <see cref="Sort"/>, or -1 when the column is not sorted.</param>
+		private void ApplyMarker(int index, int rank)
+		{
+			var marker = _headerMarkers[index];
+
+			if (_sortMarkerFactory == null)
+			{
+				// The built-in glyph is one label for the column's lifetime; only its text changes.
+				((Label)marker).Text = rank < 0
+					? string.Empty
+					: Sort[rank].Descending ? DescendingMarker : AscendingMarker;
+
+				marker.Visible = rank >= 0;
+
+				return;
+			}
+
+			var key = MarkerKey(rank, rank < 0 ? false : Sort[rank].Descending);
+
+			if (key != _headerMarkerKeys[index])
+			{
+				_headerMarkerKeys[index] = key;
+				marker = rank < 0 ? CreateDefaultMarker() : _sortMarkerFactory(Sort[rank], rank);
+				ReplaceMarker(index, marker);
+			}
+
+			marker.Visible = rank >= 0;
+		}
+
+		/// <summary>
+		/// Swaps in a column's marker widget, taking over its left margin - the gap to the caption belongs
+		/// to the header, not to whoever built the marker.
+		/// </summary>
+		/// <param name="index">Column position.</param>
+		/// <param name="marker">The widget to install.</param>
+		private void ReplaceMarker(int index, Widget marker)
+		{
+			marker.Margin = new Thickness(MarkerSpacingPx, 0, 0, 0);
+			marker.VerticalAlignment = VerticalAlignment.Center;
+
+			var group = _headerGroups[index];
+			if (group.Widgets.Count > 1)
+			{
+				group.Widgets.RemoveAt(1);
+			}
+
+			group.Widgets.Insert(1, marker);
+			_headerMarkers[index] = marker;
+		}
+
+		/// <summary>The built-in glyph marker, which also stands in for an unsorted column.</summary>
+		/// <returns>The label.</returns>
+		private Label CreateDefaultMarker()
+		{
+			var marker = new Label { Wrap = false, Visible = false };
+
+			if (_headerStyle != null)
+			{
+				marker.ApplyLabelStyle(_headerStyle);
+			}
+
+			return marker;
+		}
+
+		/// <summary>
+		/// Encodes a column's sort state, so a factory-built marker is only rebuilt when it actually moves.
+		/// </summary>
+		/// <param name="rank">Position in <see cref="Sort"/>, or -1 when unsorted.</param>
+		/// <param name="descending">Which way that key orders.</param>
+		/// <returns>The key, <see cref="UnsortedMarkerKey"/> for an unsorted column.</returns>
+		private static int MarkerKey(int rank, bool descending) =>
+			rank < 0 ? UnsortedMarkerKey : (rank + 1) * 2 + (descending ? 1 : 0);
+
+		/// <summary>
+		/// Where <paramref name="column"/> sits in the sort order.
+		/// </summary>
+		/// <param name="column">The column to look up.</param>
+		/// <returns>Its index in <see cref="Sort"/>, or -1 when it is not sorted.</returns>
+		private int SortRankOf(TableColumn<T> column)
 		{
 			for (var i = 0; i < Sort.Count; i++)
 			{
 				if (ReferenceEquals(Sort[i].Column, column))
 				{
-					return Sort[i].Descending ? DescendingMarker : AscendingMarker;
+					return i;
 				}
 			}
 
-			return string.Empty;
+			return -1;
 		}
 
 		/// <summary>
@@ -185,17 +388,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 				VerticalAlignment = VerticalAlignment.Center
 			};
 
-			var marker = new Label
-			{
-				Wrap = false,
-				Margin = new Thickness(MarkerSpacingPx, 0, 0, 0),
-				VerticalAlignment = VerticalAlignment.Center
-			};
+			var marker = CreateDefaultMarker();
+			marker.Margin = new Thickness(MarkerSpacingPx, 0, 0, 0);
+			marker.VerticalAlignment = VerticalAlignment.Center;
 
 			if (_headerStyle != null)
 			{
 				caption.ApplyLabelStyle(_headerStyle);
-				marker.ApplyLabelStyle(_headerStyle);
 			}
 
 			var group = new HorizontalStackPanel
@@ -209,6 +408,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			_headerCaptions[index] = caption;
 			_headerMarkers[index] = marker;
+			_headerMarkerKeys[index] = UnsortedMarkerKey;
 			_headerGroups[index] = group;
 
 			var cell = new Panel { ClipToBounds = true };

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Myra.Graphics2D.UI;
 using Myra.Graphics2D.UI.Virtualization;
 using NUnit.Framework;
@@ -79,8 +80,12 @@ namespace Myra.Tests.Virtualization
 			(Label)HeaderGroup(table, column).Children[0];
 
 		/// <summary>The marker half, which carries the sort indicator and never ellipsizes.</summary>
-		private static Label Marker(VirtualTable<Entry> table, int column) =>
-			(Label)HeaderGroup(table, column).Children[1];
+		private static Widget Marker(VirtualTable<Entry> table, int column) =>
+			HeaderGroup(table, column).Children[1];
+
+		/// <summary>The marker as the built-in glyph label it is until a factory replaces it.</summary>
+		private static Label GlyphMarker(VirtualTable<Entry> table, int column) =>
+			(Label)Marker(table, column);
 
 		private static VirtualTableHeaderRow Header(VirtualTable<Entry> table)
 		{
@@ -213,21 +218,21 @@ namespace Myra.Tests.Virtualization
 		{
 			var table = MakeTable(out var desktop);
 			Assert.AreEqual("Level", Caption(table, 1).Text);
-			Assert.IsEmpty(Marker(table, 1).Text);
+			Assert.IsEmpty(GlyphMarker(table, 1).Text);
 
 			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], false));
 			desktop.Render();
 			Assert.AreEqual("Level", Caption(table, 1).Text, "the caption is never rewritten");
-			Assert.AreEqual(table.AscendingMarker, Marker(table, 1).Text);
+			Assert.AreEqual(table.AscendingMarker, GlyphMarker(table, 1).Text);
 
 			table.Sort.Clear();
 			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
 			desktop.Render();
-			Assert.AreEqual(table.DescendingMarker, Marker(table, 1).Text);
+			Assert.AreEqual(table.DescendingMarker, GlyphMarker(table, 1).Text);
 
 			table.Sort.Clear();
 			desktop.Render();
-			Assert.IsEmpty(Marker(table, 1).Text, "clearing the sort clears the marker");
+			Assert.IsEmpty(GlyphMarker(table, 1).Text, "clearing the sort clears the marker");
 		}
 
 		[Test]
@@ -238,7 +243,7 @@ namespace Myra.Tests.Virtualization
 			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], false));
 			desktop.Render();
 
-			Assert.IsEmpty(Marker(table, 0).Text);
+			Assert.IsEmpty(GlyphMarker(table, 0).Text);
 		}
 
 		[Test]
@@ -279,7 +284,7 @@ namespace Myra.Tests.Virtualization
 			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
 			desktop.Render();
 
-			Assert.AreEqual(table.DescendingMarker, Marker(table, 1).Text);
+			Assert.AreEqual(table.DescendingMarker, GlyphMarker(table, 1).Text);
 			Assert.Greater(Marker(table, 1).Bounds.Width, 0, "the marker must still be laid out");
 			Assert.IsNotNull(Caption(table, 1).MaxWidth, "the caption must be capped at what the marker leaves");
 			Assert.Less(Caption(table, 1).MaxWidth.Value, 24);
@@ -312,6 +317,245 @@ namespace Myra.Tests.Virtualization
 			table.Columns[0].HeaderAlignment = HorizontalAlignment.Right;
 			desktop.Render();
 			Assert.AreEqual(HorizontalAlignment.Right, HeaderGroup(table, 0).HorizontalAlignment);
+		}
+
+		/// <summary>
+		/// Counts lit pixels inside <paramref name="widget"/>'s own rect.
+		/// </summary>
+		/// <param name="desktop">The desktop to render.</param>
+		/// <param name="widget">The widget whose rect is sampled.</param>
+		/// <returns>The number of non-black pixels.</returns>
+		private static int InkWithin(Desktop desktop, Widget widget)
+		{
+			var device = MyraEnvironment.GraphicsDevice;
+			var pixels = new Color[TableWidth * ViewportHeight];
+
+			using (var target = new RenderTarget2D(device, TableWidth, ViewportHeight))
+			{
+				device.SetRenderTarget(target);
+				device.Clear(Color.Black);
+				desktop.Render();
+				device.SetRenderTarget(null);
+				target.GetData(pixels);
+			}
+
+			var origin = widget.ToGlobal(Point.Zero);
+			var rect = new Rectangle(origin.X, origin.Y, widget.Bounds.Width, widget.Bounds.Height);
+			var ink = 0;
+
+			for (var y = Math.Max(0, rect.Y); y < Math.Min(ViewportHeight, rect.Bottom); y++)
+			{
+				for (var x = Math.Max(0, rect.X); x < Math.Min(TableWidth, rect.Right); x++)
+				{
+					if (pixels[y * TableWidth + x] != Color.Black)
+					{
+						ink++;
+					}
+				}
+			}
+
+			return ink;
+		}
+
+		/// <summary>
+		/// The default marker must put pixels on the screen, not merely occupy space.
+		/// </summary>
+		/// <remarks>
+		/// It is a glyph, and a glyph the font does not carry still measures a few pixels of advance: it
+		/// lays out, clips and aligns correctly while drawing nothing, so every structural assertion above
+		/// passes with no indicator on screen. Only a readback tells the two apart, which is what pins
+		/// <see cref="VirtualTable{T}.AscendingMarker"/> to glyphs Myra's own font carries.
+		/// </remarks>
+		[Test]
+		public void TheDefaultSortMarkerIsVisibleInMyrasOwnFont()
+		{
+			var table = MakeTable(out var desktop);
+			table.HeaderBackground = null;
+			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
+			desktop.Render();
+
+			var marked = Marker(table, 1);
+			var unmarked = Marker(table, 0);
+
+			Assert.Greater(InkWithin(desktop, marked), 0, "the sorted column's marker drew nothing");
+			Assert.AreEqual(0, InkWithin(desktop, unmarked), "an unsorted column must stay bare");
+		}
+
+		/// <summary>The two directions must be told apart on screen, not just in the widget tree.</summary>
+		[Test]
+		public void TheTwoDirectionsDrawDifferently()
+		{
+			var table = MakeTable(out var desktop);
+			table.HeaderBackground = null;
+			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], false));
+			desktop.Render();
+
+			var ascending = RowWidths(desktop, Marker(table, 1));
+
+			table.Sort.Clear();
+			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
+			desktop.Render();
+
+			var descending = RowWidths(desktop, Marker(table, 1));
+
+			Assert.Greater(ascending.Count, 0);
+			CollectionAssert.AreNotEqual(ascending, descending, "both directions drew the same shape");
+		}
+
+		/// <summary>
+		/// Lit pixels per scanline of <paramref name="widget"/>, which is the triangle's profile.
+		/// </summary>
+		/// <param name="desktop">The desktop to render.</param>
+		/// <param name="widget">The widget whose rect is sampled.</param>
+		/// <returns>One count per row, top to bottom.</returns>
+		private static List<int> RowWidths(Desktop desktop, Widget widget)
+		{
+			var device = MyraEnvironment.GraphicsDevice;
+			var pixels = new Color[TableWidth * ViewportHeight];
+
+			using (var target = new RenderTarget2D(device, TableWidth, ViewportHeight))
+			{
+				device.SetRenderTarget(target);
+				device.Clear(Color.Black);
+				desktop.Render();
+				device.SetRenderTarget(null);
+				target.GetData(pixels);
+			}
+
+			var origin = widget.ToGlobal(Point.Zero);
+			var widths = new List<int>();
+
+			for (var y = origin.Y; y < Math.Min(ViewportHeight, origin.Y + widget.Bounds.Height); y++)
+			{
+				var lit = 0;
+				for (var x = origin.X; x < Math.Min(TableWidth, origin.X + widget.Bounds.Width); x++)
+				{
+					if (pixels[y * TableWidth + x] != Color.Black)
+					{
+						lit++;
+					}
+				}
+
+				widths.Add(lit);
+			}
+
+			return widths;
+		}
+
+		/// <summary>
+		/// Sorting a column must not change how much room its caption has.
+		/// </summary>
+		/// <remarks>
+		/// The marker's width used to be held back only while the column was sorted, so a header that sat
+		/// just inside its column ellipsized the moment it was first sorted - and a caption losing a few
+		/// pixels loses most of its text, since the ellipsis glyph has to fit too.
+		/// </remarks>
+		[Test]
+		public void TheCaptionKeepsTheSameRoomSortedOrNot()
+		{
+			var table = MakeTable(out var desktop);
+			var unsorted = Caption(table, 1).MaxWidth;
+
+			Assert.IsNotNull(unsorted, "the marker's room is held back before anything is sorted");
+
+			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
+			desktop.Render();
+			Assert.AreEqual(unsorted, Caption(table, 1).MaxWidth, "sorting moved the caption's budget");
+
+			table.Sort.Clear();
+			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], false));
+			desktop.Render();
+			Assert.AreEqual(unsorted, Caption(table, 1).MaxWidth, "direction moved the caption's budget");
+
+			table.Sort.Clear();
+			desktop.Render();
+			Assert.AreEqual(unsorted, Caption(table, 1).MaxWidth, "clearing the sort moved it back");
+		}
+
+		/// <summary>The reserve is a real width, not a token, and leaves the caption the rest.</summary>
+		[Test]
+		public void TheReserveIsTheWiderOfTheTwoMarkersPlusItsGap()
+		{
+			var table = MakeTable(out var desktop);
+			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
+			desktop.Render();
+
+			var slice = Header(table).GetCellForTest(1).ContainerBounds.Width;
+			var marker = Marker(table, 1).Measure(new Point(int.MaxValue / 2, int.MaxValue / 2)).X;
+
+			Assert.AreEqual(slice - marker, Caption(table, 1).MaxWidth);
+			Assert.Greater(marker, 0);
+		}
+
+		/// <summary>
+		/// A host can supply its own indicator, which is the answer for one whose font carries no arrow.
+		/// </summary>
+		[Test]
+		public void AFactorySuppliesTheMarkerInsteadOfTheGlyph()
+		{
+			var table = MakeTable(out var desktop);
+			var built = new List<(bool Descending, int Rank)>();
+
+			table.SortMarkerFactory = (spec, rank) =>
+			{
+				built.Add((spec.Descending, rank));
+
+				return new SortMarkerWidget { Descending = spec.Descending };
+			};
+
+			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
+			desktop.Render();
+
+			Assert.IsInstanceOf<SortMarkerWidget>(Marker(table, 1));
+			Assert.IsTrue(((SortMarkerWidget)Marker(table, 1)).Descending);
+			CollectionAssert.AreEqual(new[] { (true, 0) }, built);
+
+			// A second pass over an unchanged sort must not rebuild it.
+			desktop.Render();
+			Assert.AreEqual(1, built.Count, "the factory ran again for a sort that had not moved");
+
+			// The gap to the caption is the header's, not the host's.
+			Assert.AreEqual(5, Marker(table, 1).Margin.Left);
+		}
+
+		/// <summary>Both keys of a multi-column sort are marked, each told its rank.</summary>
+		[Test]
+		public void AMultiColumnSortMarksEveryKeyWithItsRank()
+		{
+			var table = MakeTable(out var desktop);
+			var ranks = new Dictionary<int, int>();
+
+			table.SortMarkerFactory = (spec, rank) =>
+			{
+				ranks[spec.Descending ? 1 : 0] = rank;
+
+				return new SortMarkerWidget { Descending = spec.Descending };
+			};
+
+			table.Sort.Add(new SortSpec<Entry>(table.Columns[0], false));
+			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
+			desktop.Render();
+
+			Assert.IsTrue(Marker(table, 0).Visible);
+			Assert.IsTrue(Marker(table, 1).Visible);
+			Assert.AreEqual(0, ranks[0], "the primary key is rank zero");
+			Assert.AreEqual(1, ranks[1]);
+		}
+
+		/// <summary>Clearing the factory puts every column back on the built-in glyph.</summary>
+		[Test]
+		public void ClearingTheFactoryRestoresTheGlyph()
+		{
+			var table = MakeTable(out var desktop);
+			table.SortMarkerFactory = (spec, _) => new SortMarkerWidget { Descending = spec.Descending };
+			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
+			desktop.Render();
+			Assert.IsInstanceOf<SortMarkerWidget>(Marker(table, 1));
+
+			table.SortMarkerFactory = null;
+			desktop.Render();
+
+			Assert.AreEqual(table.DescendingMarker, GlyphMarker(table, 1).Text);
 		}
 
 		[Test]

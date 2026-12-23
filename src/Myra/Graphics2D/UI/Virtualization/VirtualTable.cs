@@ -536,6 +536,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			_headerStyle = tableStyle.HeaderStyle;
+
+			// The style carries the header font, and the reserve is a glyph width in that font.
+			_markerReserve = -1;
 			HeaderBackground = tableStyle.HeaderBackground;
 			OverlayBackground = tableStyle.OverlayBackground;
 			BusyBackground = tableStyle.BusyBackground;
