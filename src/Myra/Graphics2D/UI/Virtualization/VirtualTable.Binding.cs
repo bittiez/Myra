@@ -13,17 +13,17 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Resizes the per-column arrays and rebuilds cells after a column collection change.</summary>
 		private void EnsureColumnArrays()
 		{
-			if (!_cellsDirty && _sizings.Length == Columns.Count)
+			if (!_cellsDirty && _sizings.Length == EffectiveColumnCount)
 			{
 				RefreshSizings();
 
 				return;
 			}
 
-			_sizings = new ColumnSizing[Columns.Count];
-			_columnBounds = new ColumnBounds[Columns.Count];
-			_autoWidths = new int[Columns.Count];
-			_columnWidths = new int[Columns.Count];
+			_sizings = new ColumnSizing[EffectiveColumnCount];
+			_columnBounds = new ColumnBounds[EffectiveColumnCount];
+			_autoWidths = new int[EffectiveColumnCount];
+			_columnWidths = new int[EffectiveColumnCount];
 
 			RefreshSizings();
 			RebuildCells();
@@ -34,13 +34,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		private void RefreshSizings()
 		{
-			for (var i = 0; i < Columns.Count; i++)
+			for (var i = 0; i < EffectiveColumnCount; i++)
 			{
-				_sizings[i] = Columns[i].Sizing;
+				_sizings[i] = EffectiveColumn(i).Sizing;
 
 				// A column with no minimum of its own still gets the table's, so no mode can resolve a
 				// column down to something there is no way to grab again.
-				_columnBounds[i] = new ColumnBounds(Columns[i].MinWidth ?? MinColumnWidth, Columns[i].MaxWidth);
+				_columnBounds[i] = new ColumnBounds(EffectiveColumn(i).MinWidth ?? MinColumnWidth, EffectiveColumn(i).MaxWidth);
 			}
 		}
 
@@ -57,10 +57,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		private Widget[] CreateCells()
 		{
-			var cells = new Widget[Columns.Count];
+			var cells = new Widget[EffectiveColumnCount];
 			for (var i = 0; i < cells.Length; i++)
 			{
-				cells[i] = Columns[i].CreateCell();
+				cells[i] = EffectiveColumn(i).CreateCell();
 			}
 
 			return cells;
@@ -127,7 +127,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			var source = _source;
-			if (source == null || Columns.Count == 0)
+			if (source == null || EffectiveColumnCount == 0)
 			{
 				return;
 			}
@@ -151,9 +151,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 					continue;
 				}
 
-				for (var column = 0; column < Columns.Count; column++)
+				for (var column = 0; column < EffectiveColumnCount; column++)
 				{
-					Columns[column].Bind(row.GetCell(column), item);
+					EffectiveColumn(column).Bind(row.GetCell(column), item);
 				}
 
 				var size = row.Measure(new Point(int.MaxValue / 2, int.MaxValue / 2));
@@ -298,9 +298,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		private void BindRow(VirtualTableRow row, int index, T item)
 		{
-			for (var column = 0; column < Columns.Count; column++)
+			for (var column = 0; column < EffectiveColumnCount; column++)
 			{
-				Columns[column].Bind(row.GetCell(column), item);
+				EffectiveColumn(column).Bind(row.GetCell(column), item);
 			}
 
 			row.RowIndex = index;
@@ -313,9 +313,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		private void BindPlaceholderRow(VirtualTableRow row, int index)
 		{
-			for (var column = 0; column < Columns.Count; column++)
+			for (var column = 0; column < EffectiveColumnCount; column++)
 			{
-				Columns[column].BindPlaceholder(row.GetCell(column));
+				EffectiveColumn(column).BindPlaceholder(row.GetCell(column));
 			}
 
 			row.RowIndex = index;
@@ -329,6 +329,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		private void ApplyRowVisualState(VirtualTableRow row, int index)
 		{
+			RefreshRowCheck(row, index);
+
 			if (IsSelected(index))
 			{
 				row.Background = SelectionBackground;

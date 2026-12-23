@@ -72,6 +72,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private ColumnSizing[] _sizings = Array.Empty<ColumnSizing>();
 		private ColumnBounds[] _columnBounds = Array.Empty<ColumnBounds>();
 		private readonly List<TableColumn<T>> _subscribedColumns = new List<TableColumn<T>>();
+
+		/// <summary>The leading selection column, or null when <see cref="ShowSelectionColumn"/> is off.</summary>
+		private SelectionColumn<T>? _selectionColumn;
 		private int[] _autoWidths = Array.Empty<int>();
 		private int[] _columnWidths = Array.Empty<int>();
 		private int[] _previousColumnWidths = Array.Empty<int>();
@@ -144,6 +147,50 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// re-samples; none of that happens on the scroll path.
 		/// </summary>
 		public ObservableCollection<TableColumn<T>> Columns { get; } = new ObservableCollection<TableColumn<T>>();
+
+		/// <summary>
+		/// Whether the leading selection column is shown: a check box per row, and a tri-state select-all
+		/// in its header.
+		/// </summary>
+		/// <remarks>
+		/// The column is the table's, not the collection's - <see cref="Columns"/> stays exactly what the
+		/// consumer put in it, so turning this on shifts no index the consumer holds. The cost is that it
+		/// is pinned leftmost and cannot be reordered.
+		/// </remarks>
+		public bool ShowSelectionColumn
+		{
+			get => _selectionColumn != null;
+
+			set
+			{
+				if (value == (_selectionColumn != null))
+				{
+					return;
+				}
+
+				_selectionColumn = value ? new SelectionColumn<T>() : null;
+				OnColumnSetChanged();
+			}
+		}
+
+		/// <summary>
+		/// Columns the table actually lays out: the selection column, when shown, then
+		/// <see cref="Columns"/>. Every internal index is an index into this, never into
+		/// <see cref="Columns"/>.
+		/// </summary>
+		private int EffectiveColumnCount => Columns.Count + (_selectionColumn != null ? 1 : 0);
+
+		/// <summary>
+		/// Column at an effective index.
+		/// </summary>
+		/// <param name="index">Position in the laid-out order.</param>
+		/// <returns>The column.</returns>
+		private TableColumn<T> EffectiveColumn(int index) =>
+			_selectionColumn == null
+				? Columns[index]
+				: index == 0
+					? _selectionColumn
+					: Columns[index - 1];
 
 		/// <summary>
 		/// Rows to keep, or null for all of them. Assigning bumps <see cref="QueryVersion"/>.
@@ -441,7 +488,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		/// <summary>Smallest width a share-sized column will ever resolve to.</summary>
 		private int ColumnFloor(int index) =>
-			index < Columns.Count ? Columns[index].MinWidth ?? MinColumnWidth : MinColumnWidth;
+			index < EffectiveColumnCount ? EffectiveColumn(index).MinWidth ?? MinColumnWidth : MinColumnWidth;
 
 		/// <inheritdoc />
 		protected override void InternalArrange()
@@ -536,6 +583,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			_headerStyle = tableStyle.HeaderStyle;
+			_selectionCheckStyle = tableStyle.SelectionCheckStyle;
 
 			// The style carries the header font, and the reserve is a glyph width in that font.
 			_markerReserve = -1;

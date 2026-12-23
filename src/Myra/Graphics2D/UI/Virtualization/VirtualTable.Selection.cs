@@ -24,7 +24,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// from everything. Inverting is what makes "select all" O(1) over a source that has loaded
 		/// almost none of its rows.
 		/// </summary>
+		/// <summary>Where the selection column sits once shown - always leading, never reordered.</summary>
+		private const int SelectionColumnSlot = 0;
+
 		private bool _inverted;
+		private TableSelectionMode _tableSelectionMode = TableSelectionMode.Single;
 
 		private readonly HashSet<object> _selectionKeys = new HashSet<object>();
 		private readonly List<PendingSelection> _pendingSelections = new List<PendingSelection>();
@@ -41,8 +45,26 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		#region Public accessors
 
-		/// <summary>How many rows the user may select.</summary>
-		public TableSelectionMode TableSelectionMode { get; set; } = TableSelectionMode.Single;
+		/// <summary>
+		/// How many rows the user may select. Changing it repaints: the selection marks and the header's
+		/// select-all are shown per mode, and nothing else would tell them the mode had moved.
+		/// </summary>
+		/// <remarks>Leaves the selection alone - a mode change is not a command to drop what is selected.</remarks>
+		public TableSelectionMode TableSelectionMode
+		{
+			get => _tableSelectionMode;
+
+			set
+			{
+				if (value == _tableSelectionMode)
+				{
+					return;
+				}
+
+				_tableSelectionMode = value;
+				InvalidateArrange();
+			}
+		}
 
 		/// <summary>
 		/// The selection as a rule. A fresh immutable snapshot each time, which copies the key set -
@@ -238,6 +260,100 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		/// <param name="args">The touch.</param>
 		/// <param name="localPoint">Touch position in the table's coordinates.</param>
+		/// <summary>
+		/// Pushes a row's membership into its check cell.
+		/// </summary>
+		/// <param name="row">The row being bound.</param>
+		/// <param name="index">Row index.</param>
+		/// <remarks>
+		/// Done here rather than in <see cref="SelectionColumn{T}.Bind"/>, which is handed the row's item:
+		/// membership is a question about the row's index, and an item cannot answer it.
+		/// </remarks>
+		private void RefreshRowCheck(VirtualTableRow row, int index)
+		{
+			if (_selectionColumn == null)
+			{
+				return;
+			}
+
+			if (row.GetCell(SelectionColumnSlot) is SelectionCheckBox check)
+			{
+				check.ApplyCheckStyle(_selectionCheckStyle);
+				check.State = IsSelected(index) ? TableSelectionState.All : TableSelectionState.None;
+				check.Visible = TableSelectionMode != TableSelectionMode.None;
+			}
+		}
+
+		/// <summary>
+		/// Handles a click inside a <see cref="SelectionColumn{T}"/>, in the header or in a row.
+		/// </summary>
+		/// <param name="localPoint">Touch position in the table's coordinates.</param>
+		/// <returns>True when the selection column consumed the touch.</returns>
+		/// <remarks>
+		/// Consuming matters: a row's check toggles that row alone, the way ctrl-click does, where the
+		/// ordinary row click would have cleared everything else.
+		/// </remarks>
+		private bool HandleSelectionColumnTouch(Point localPoint)
+		{
+			if (_selectionColumn == null
+				|| TableSelectionMode == TableSelectionMode.None
+				|| !IsWithinColumn(localPoint.X, SelectionColumnSlot))
+			{
+				return false;
+			}
+
+			if (_headerHost.Visible && localPoint.Y < _headerHeight)
+			{
+				if (TableSelectionMode == TableSelectionMode.Multi)
+				{
+					if (State == TableSelectionState.All)
+					{
+						ClearSelection();
+					}
+					else
+					{
+						SelectAll();
+					}
+				}
+
+				return true;
+			}
+
+			if (!TryRowAt(localPoint, out var index))
+			{
+				return false;
+			}
+
+			SetSelectedRange(index, index, !IsSelected(index));
+			_rangeAnchor = index;
+			CaptureRangeBase();
+
+			return true;
+		}
+
+		/// <summary>
+		/// Whether an x position falls inside a column's slice, accounting for the horizontal scroll.
+		/// </summary>
+		/// <param name="x">Position in the table's coordinates.</param>
+		/// <param name="column">Column position.</param>
+		/// <returns>True when the position is inside that column.</returns>
+		private bool IsWithinColumn(int x, int column)
+		{
+			var offset = x + _horizontalOffset;
+			if (offset < 0 || column >= _columnWidths.Length)
+			{
+				return false;
+			}
+
+			var left = 0;
+			for (var i = 0; i < column; i++)
+			{
+				left += _columnWidths[i];
+			}
+
+			return offset >= left && offset < left + _columnWidths[column];
+		}
+
 		private void HandleSelectionTouch(TouchEventArgs args, Point localPoint)
 		{
 			if (args.Button != TouchButton.Left || TableSelectionMode == TableSelectionMode.None || Desktop == null)

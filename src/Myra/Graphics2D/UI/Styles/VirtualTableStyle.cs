@@ -16,6 +16,12 @@ namespace Myra.Graphics2D.UI.Styles
 		public LabelStyle HeaderStyle { get; set; }
 
 		/// <summary>
+		/// Check art for <see cref="Virtualization.SelectionColumn{T}"/>, in the header and in rows. Null
+		/// falls back to the stylesheet's check box, so a skin needs no entry of its own.
+		/// </summary>
+		public CheckButtonStyle SelectionCheckStyle { get; set; }
+
+		/// <summary>
 		/// Gets or sets the brush painted behind the header row.
 		/// </summary>
 		public IBrush HeaderBackground { get; set; }
@@ -87,6 +93,8 @@ namespace Myra.Graphics2D.UI.Styles
 			OverlayBackground = style.OverlayBackground;
 			BusyBackground = style.BusyBackground;
 			DefaultRowHeight = style.DefaultRowHeight;
+			SelectionCheckStyle =
+				style.SelectionCheckStyle == null ? null : new CheckButtonStyle(style.SelectionCheckStyle);
 		}
 
 		/// <summary>

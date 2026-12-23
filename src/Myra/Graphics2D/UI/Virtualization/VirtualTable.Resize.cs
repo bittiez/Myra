@@ -95,7 +95,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			var offset = localPoint.X + _horizontalOffset;
 			var boundary = 0;
 
-			for (var i = 0; i < Columns.Count && i < _columnWidths.Length; i++)
+			for (var i = 0; i < EffectiveColumnCount && i < _columnWidths.Length; i++)
 			{
 				boundary += _columnWidths[i];
 
@@ -146,7 +146,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			// Dragging settles a column: a Fill or Part share cannot survive being given an exact width,
 			// so the mode converts to Pixels and stays there.
-			Columns[_resizingColumn.Value].Sizing = ColumnSizing.Pixels(width);
+			EffectiveColumn(_resizingColumn.Value).Sizing = ColumnSizing.Pixels(width);
 
 			_headerHeight = 0;
 			InvalidateMeasure();

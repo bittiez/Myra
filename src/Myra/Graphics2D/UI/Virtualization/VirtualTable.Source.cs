@@ -47,7 +47,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 			SortChanged?.Invoke(this, EventArgs.Empty);
 		}
 
-		private void OnColumnsChanged(object? sender, NotifyCollectionChangedEventArgs args)
+		private void OnColumnsChanged(object? sender, NotifyCollectionChangedEventArgs args) => OnColumnSetChanged();
+
+		/// <summary>
+		/// Re-derives everything keyed to the column set. Raised by the observable collection and by
+		/// <see cref="ShowSelectionColumn"/>, which changes the laid-out set without touching it.
+		/// </summary>
+		private void OnColumnSetChanged()
 		{
 			ResubscribeColumns();
 
@@ -69,10 +75,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			_subscribedColumns.Clear();
 
-			for (var i = 0; i < Columns.Count; i++)
+			for (var i = 0; i < EffectiveColumnCount; i++)
 			{
-				Columns[i].Changed += OnColumnChanged;
-				_subscribedColumns.Add(Columns[i]);
+				var column = EffectiveColumn(i);
+
+				column.Changed += OnColumnChanged;
+				_subscribedColumns.Add(column);
 			}
 		}
 

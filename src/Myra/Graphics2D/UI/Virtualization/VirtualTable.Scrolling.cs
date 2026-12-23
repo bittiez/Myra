@@ -204,6 +204,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
+			// Before the header and the row: a click inside the selection column means the check, not a
+			// sort and not an ordinary row click.
+			if (args.Button == TouchButton.Left && HandleSelectionColumnTouch(localPoint))
+			{
+				return;
+			}
+
 			if (args.Button == TouchButton.Left && HandleHeaderTouch(localPoint))
 			{
 				return;

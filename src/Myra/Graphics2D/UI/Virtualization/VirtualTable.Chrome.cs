@@ -21,15 +21,20 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>An offer nothing can fill, for asking a widget what it actually wants.</summary>
 		private static readonly Point UnboundedMeasure = new Point(int.MaxValue / 2, int.MaxValue / 2);
 
+
 		#region Private members
 
 		private readonly VirtualTableHeaderHost _headerHost = new VirtualTableHeaderHost();
 		private VirtualTableRow? _headerRow;
-		private Label[] _headerCaptions = Array.Empty<Label>();
-		private Widget[] _headerMarkers = Array.Empty<Widget>();
+		private Label?[] _headerCaptions = Array.Empty<Label?>();
+
+		/// <summary>The header's select-all box, at a selection column's slot and null everywhere else.</summary>
+		private SelectionCheckBox?[] _headerChecks = Array.Empty<SelectionCheckBox?>();
+		private Widget?[] _headerMarkers = Array.Empty<Widget?>();
 		private int[] _headerMarkerKeys = Array.Empty<int>();
-		private HorizontalStackPanel[] _headerGroups = Array.Empty<HorizontalStackPanel>();
+		private HorizontalStackPanel?[] _headerGroups = Array.Empty<HorizontalStackPanel?>();
 		private LabelStyle? _headerStyle;
+		private CheckButtonStyle? _selectionCheckStyle;
 		private Func<SortSpec<T>, int, Widget>? _sortMarkerFactory;
 
 		/// <summary>Cached <see cref="MarkerReserve"/>; negative when it has to be measured again.</summary>
@@ -42,6 +47,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 		#endregion
 
 		#region Public accessors
+
+		/// <summary>Tooltip on the select-all box when the count is known. Takes the count.</summary>
+		public string SelectionCountFormat { get; set; } = "{0} selected";
+
+		/// <summary>Tooltip on the select-all box when the count cannot be known.</summary>
+		public string SelectionUnknownCountText { get; set; } = "Selection size unknown";
 
 		/// <summary>Whether the header row is shown.</summary>
 		public bool ShowHeader
@@ -190,12 +201,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 				_headerHost.Children.Add(_headerRow);
 			}
 
-			_headerCaptions = new Label[Columns.Count];
-			_headerMarkers = new Widget[Columns.Count];
-			_headerMarkerKeys = new int[Columns.Count];
-			_headerGroups = new HorizontalStackPanel[Columns.Count];
+			_headerCaptions = new Label?[EffectiveColumnCount];
+			_headerMarkers = new Widget?[EffectiveColumnCount];
+			_headerMarkerKeys = new int[EffectiveColumnCount];
+			_headerGroups = new HorizontalStackPanel?[EffectiveColumnCount];
+			_headerChecks = new SelectionCheckBox?[EffectiveColumnCount];
 
-			var cells = new Widget[Columns.Count];
+			var cells = new Widget[EffectiveColumnCount];
 			for (var i = 0; i < cells.Length; i++)
 			{
 				cells[i] = CreateHeaderCell(i);
@@ -213,17 +225,26 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		private void RefreshHeaderText()
 		{
-			if (_headerCaptions.Length != Columns.Count)
+			if (_headerCaptions.Length != EffectiveColumnCount)
 			{
 				return;
 			}
 
-			for (var i = 0; i < Columns.Count; i++)
+			for (var i = 0; i < EffectiveColumnCount; i++)
 			{
-				var rank = SortRankOf(Columns[i]);
+				if (_headerChecks[i] != null)
+				{
+					// A select-all box, not a caption: nothing to write and nothing to reserve beside it.
+					RefreshHeaderCheck(_headerChecks[i]!);
 
-				_headerCaptions[i].Text = Columns[i].Header;
-				_headerGroups[i].HorizontalAlignment = Columns[i].HeaderAlignment;
+					continue;
+				}
+
+				var caption = _headerCaptions[i]!;
+				var rank = SortRankOf(EffectiveColumn(i));
+
+				caption.Text = EffectiveColumn(i).Header;
+				_headerGroups[i]!.HorizontalAlignment = EffectiveColumn(i).HeaderAlignment;
 				ApplyMarker(i, rank);
 
 				// The caption is capped at what the marker leaves, so it ellipsizes rather than pushing
@@ -231,7 +252,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 				var reserved = MarkerReserve(i, rank);
 				var available = (i < _columnWidths.Length ? _columnWidths[i] : 0) - reserved;
 
-				_headerCaptions[i].MaxWidth = available > 0 ? available : 1;
+				caption.MaxWidth = available > 0 ? available : 1;
 			}
 		}
 
@@ -252,7 +273,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			if (_sortMarkerFactory != null)
 			{
-				return rank < 0 ? 0 : _headerMarkers[index].Measure(UnboundedMeasure).X;
+				return rank < 0 ? 0 : _headerMarkers[index]!.Measure(UnboundedMeasure).X;
 			}
 
 			if (_markerReserve < 0)
@@ -278,7 +299,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="rank">Position in <see cref="Sort"/>, or -1 when the column is not sorted.</param>
 		private void ApplyMarker(int index, int rank)
 		{
-			var marker = _headerMarkers[index];
+			var marker = _headerMarkers[index]!;
 
 			if (_sortMarkerFactory == null)
 			{
@@ -315,7 +336,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			marker.Margin = new Thickness(MarkerSpacingPx, 0, 0, 0);
 			marker.VerticalAlignment = VerticalAlignment.Center;
 
-			var group = _headerGroups[index];
+			var group = _headerGroups[index]!;
 			if (group.Widgets.Count > 1)
 			{
 				group.Widgets.RemoveAt(1);
@@ -324,6 +345,50 @@ namespace Myra.Graphics2D.UI.Virtualization
 			group.Widgets.Insert(1, marker);
 			_headerMarkers[index] = marker;
 		}
+
+		/// <summary>
+		/// Builds the header cell of a <see cref="SelectionColumn{T}"/>: the tri-state select-all box.
+		/// </summary>
+		/// <param name="index">Column position.</param>
+		/// <returns>The cell.</returns>
+		private Widget CreateHeaderCheckCell(int index)
+		{
+			var check = new SelectionCheckBox
+			{
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center
+			};
+
+			check.ApplyCheckStyle(_selectionCheckStyle);
+			_headerChecks[index] = check;
+
+			var cell = new Panel { ClipToBounds = true };
+			cell.Widgets.Add(check);
+
+			return cell;
+		}
+
+		/// <summary>
+		/// Brings the select-all box in line with the selection, and says in words what the box cannot.
+		/// </summary>
+		/// <param name="check">The header's box.</param>
+		/// <remarks>
+		/// The count is <b>unknown</b> whenever the selection is inverted over a source that cannot say how
+		/// many rows match - "everything except these three" out of an unknown total. Reporting that as a
+		/// number would mean guessing, so the tooltip says so instead.
+		/// </remarks>
+		private void RefreshHeaderCheck(SelectionCheckBox check)
+		{
+			check.State = State;
+			check.Visible = TableSelectionMode == TableSelectionMode.Multi;
+
+			var count = SelectedCount();
+			check.Tooltip = count == null
+				? SelectionUnknownCountText
+				: string.Format(SelectionCountFormat, count.Value);
+		}
+
+		/// <summary>The built-in glyph marker, which also stands in for an unsorted column.</summary>
 
 		/// <summary>The built-in glyph marker, which also stands in for an unsorted column.</summary>
 		/// <returns>The label.</returns>
@@ -380,9 +445,14 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </remarks>
 		private Widget CreateHeaderCell(int index)
 		{
+			if (EffectiveColumn(index) is SelectionColumn<T>)
+			{
+				return CreateHeaderCheckCell(index);
+			}
+
 			var caption = new Label
 			{
-				Text = Columns[index].Header,
+				Text = EffectiveColumn(index).Header,
 				Wrap = false,
 				AutoEllipsisMethod = AutoEllipsisMethod.Character,
 				VerticalAlignment = VerticalAlignment.Center
@@ -399,7 +469,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			var group = new HorizontalStackPanel
 			{
-				HorizontalAlignment = Columns[index].HeaderAlignment,
+				HorizontalAlignment = EffectiveColumn(index).HeaderAlignment,
 				VerticalAlignment = VerticalAlignment.Center
 			};
 
@@ -425,7 +495,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <returns>Height the header occupies, 0 when hidden.</returns>
 		private int LayoutHeader(Rectangle bounds, int viewportWidth)
 		{
-			_headerHost.Visible = _showHeader && Columns.Count > 0;
+			_headerHost.Visible = _showHeader && EffectiveColumnCount > 0;
 
 			if (!_headerHost.Visible || _headerRow == null)
 			{
@@ -489,12 +559,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			var left = 0;
-			for (var i = 0; i < Columns.Count && i < _columnWidths.Length; i++)
+			for (var i = 0; i < EffectiveColumnCount && i < _columnWidths.Length; i++)
 			{
 				left += _columnWidths[i];
 				if (offset < left)
 				{
-					return Columns[i];
+					return EffectiveColumn(i);
 				}
 			}
 
