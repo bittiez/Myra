@@ -66,6 +66,8 @@ namespace Myra.Tests.Virtualization
 		{
 			var table = new VirtualTable<Entry>
 			{
+				// Chrome has its own fixture; these are about rows.
+				ShowHeader = false,
 				RowSizing = RowSizing.Pixels(RowHeight),
 				TableSelectionMode = TableSelectionMode.Multi,
 				Source = source
@@ -274,7 +276,10 @@ namespace Myra.Tests.Virtualization
 		[Test]
 		public void SelectAllInvertsRatherThanListing()
 		{
-			var table = MakeTable(MakeRows(400_000), out _);
+			var table = MakeTable(MakeRows(400_000), out var desktop);
+			((InMemoryRowSource<Entry>)table.Source).AsyncRebuildThreshold = 0;
+			table.Refresh();
+			desktop.Render();
 
 			table.SelectAll();
 
@@ -578,6 +583,48 @@ namespace Myra.Tests.Virtualization
 		}
 
 		[Test]
+		public void ShiftClickReplacesThePreviousRangeRatherThanUnioningWithIt()
+		{
+			// Selecting 2-5, then shift-clicking 7, then shift-clicking 0 used to leave 0-7: every range
+			// the run passed through, unioned. A shift-click reshapes one range from the anchor.
+			var table = MakeTable(MakeRows(10), out var desktop);
+			ClickRow(desktop, 2);
+
+			_shift = true;
+			ClickRow(desktop, 5);
+			CollectionAssert.AreEqual(new[] { "row 2", "row 3", "row 4", "row 5" }, SelectedNames(table));
+
+			ClickRow(desktop, 7);
+			CollectionAssert.AreEqual(
+				new[] { "row 2", "row 3", "row 4", "row 5", "row 6", "row 7" }, SelectedNames(table));
+
+			ClickRow(desktop, 0);
+			CollectionAssert.AreEqual(new[] { "row 0", "row 1", "row 2" }, SelectedNames(table),
+				"shrinking back past the anchor must discard the range it had grown to");
+		}
+
+		[Test]
+		public void ShiftClickKeepsWhatCtrlClickingBuiltBeforeIt()
+		{
+			var table = MakeTable(MakeRows(10), out var desktop);
+			ClickRow(desktop, 0);
+
+			_control = true;
+			ClickRow(desktop, 8);
+			_control = false;
+
+			_shift = true;
+			ClickRow(desktop, 6);
+
+			CollectionAssert.AreEqual(new[] { "row 0", "row 6", "row 7", "row 8" }, SelectedNames(table),
+				"the anchor moved to 8 on the ctrl-click, and row 0 was selected before the range");
+
+			ClickRow(desktop, 9);
+			CollectionAssert.AreEqual(new[] { "row 0", "row 8", "row 9" }, SelectedNames(table),
+				"the previous range goes, the earlier ctrl-click selection stays");
+		}
+
+		[Test]
 		public void ClickingBelowTheLastRowSelectsNothing()
 		{
 			var table = MakeTable(MakeRows(3), out var desktop);
@@ -660,7 +707,7 @@ namespace Myra.Tests.Virtualization
 
 		private static void Gather(Widget parent, List<VirtualTableRow> found)
 		{
-			if (parent is VirtualTableRow row)
+			if (parent is VirtualTableRow row && !(parent is VirtualTableHeaderRow))
 			{
 				found.Add(row);
 			}

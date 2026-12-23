@@ -21,7 +21,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 	/// <typeparam name="T">Row type the source supplies.</typeparam>
 	public interface ITableSource<T>
 	{
-		/// <summary>Rows currently held in memory.</summary>
+		/// <summary>
+		/// Rows known to exist. For a source that caches blocks this is the highest index any page has
+		/// reached, not how many rows are cached right now - the table derives its extent from this, and a
+		/// figure that shrank when a payload was evicted would make the scrollbar jump mid-scroll.
+		/// </summary>
 		int LoadedCount { get; }
 
 		/// <summary>
@@ -32,6 +36,17 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		/// <summary>True when the source knows no further rows exist.</summary>
 		bool IsExhausted { get; }
+
+		/// <summary>
+		/// True while a <b>query-level</b> operation is in flight: a filter, sort or source change, a
+		/// <see cref="Refresh"/>, or an in-memory rebuild.
+		/// </summary>
+		/// <remarks>
+		/// Deliberately not "any fetch". Block prefetch is in flight throughout normal scrolling, so
+		/// reporting it here would flicker a busy overlay the whole time the user drags. AG Grid draws the
+		/// same line: an overlay on datasource change and first load, nothing on block fetch.
+		/// </remarks>
+		bool IsBusy { get; }
 
 		/// <summary>Reads a resident row.</summary>
 		/// <param name="index">Row index.</param>

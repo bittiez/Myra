@@ -50,12 +50,47 @@ namespace Myra.Graphics2D.UI.Virtualization
 			var verticalGutter = extent > bounds.Height ? _scrollBars.VerticalWidth : 0;
 			var viewportWidth = Math.Max(0, bounds.Width - verticalGutter);
 
-			_totalColumnWidth = ColumnWidths.Resolve(_sizings, _autoWidths, viewportWidth, _columnWidths);
+			_columnWidthsChanged = ResolveColumnWidths(viewportWidth);
+
+			var headerHeight = LayoutHeader(bounds, viewportWidth);
 
 			var horizontalGutter = _totalColumnWidth > viewportWidth ? _scrollBars.HorizontalHeight : 0;
-			var viewportHeight = Math.Max(0, bounds.Height - horizontalGutter);
+			var viewportHeight = Math.Max(0, bounds.Height - horizontalGutter - headerHeight);
 
-			return new Rectangle(bounds.X, bounds.Y, viewportWidth, viewportHeight);
+			return new Rectangle(bounds.X, bounds.Y + headerHeight, viewportWidth, viewportHeight);
+		}
+
+		/// <summary>Resolves the column widths and reports whether any moved.</summary>
+		/// <param name="viewportWidth">Width the columns share.</param>
+		/// <returns>True when at least one width differs from the last pass.</returns>
+		/// <remarks>
+		/// Rows slice the shared width array during their own arrange, and <see cref="Widget.Arrange"/>
+		/// early-outs when a widget's rectangle has not moved. A column changing width while the row it
+		/// sits in keeps the same bounds would therefore never re-slice - which is exactly what a resize
+		/// does. Callers use this to force those rows to arrange anyway.
+		/// </remarks>
+		private bool ResolveColumnWidths(int viewportWidth)
+		{
+			var resized = _previousColumnWidths.Length != _columnWidths.Length;
+			if (resized)
+			{
+				_previousColumnWidths = new int[_columnWidths.Length];
+			}
+
+			_totalColumnWidth = ColumnWidths.Resolve(_sizings, _autoWidths, viewportWidth, _columnWidths, _columnBounds);
+
+			for (var i = 0; i < _columnWidths.Length; i++)
+			{
+				if (_columnWidths[i] == _previousColumnWidths[i])
+				{
+					continue;
+				}
+
+				_previousColumnWidths[i] = _columnWidths[i];
+				resized = true;
+			}
+
+			return resized;
 		}
 
 		private void ClampHorizontalScroll(int viewportWidth)
@@ -77,6 +112,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 			var quantized = _virtualizer.QuantizeOffset(_scrollOffset, ScrollUnit);
 			var clamped = _virtualizer.ClampOffset(quantized, viewportHeight);
 
+			// Re-evaluated every pass, not only when the offset moves: engagement also has to react to
+			// StickEdges being assigned, and to the extent changing underneath a stationary view.
+			UpdateSticking();
+
 			if (clamped == _scrollOffset)
 			{
 				_virtualizer.ScrollOffset = clamped;
@@ -89,6 +128,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 			ScrollPositionChanged?.Invoke(this, EventArgs.Empty);
 		}
 
+		/// <summary>
+		/// Places the bars. The vertical one spans the rows only, not the header above them - a track
+		/// taller than the viewport it scrolls maps the thumb to the wrong place and makes a drag that
+		/// strays over the header snap back.
+		/// </summary>
+		/// <param name="bounds">The table's content rectangle.</param>
+		/// <param name="viewportBounds">The rows' rectangle, already below the header.</param>
 		private void UpdateScrollBars(Rectangle bounds, Rectangle viewportBounds)
 		{
 			_scrollBars.Vertical.Extent = _virtualizer.ExtentMap!.Extent;
@@ -99,7 +145,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_scrollBars.Horizontal.Viewport = viewportBounds.Width;
 			_scrollBars.Horizontal.Position = _horizontalOffset;
 
-			_scrollBars.Layout(bounds);
+			_scrollBars.Layout(new Rectangle(
+				bounds.X,
+				viewportBounds.Y,
+				bounds.Width,
+				bounds.Bottom - viewportBounds.Y));
 		}
 
 		#endregion
@@ -145,6 +195,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			_stateOverlay.Visible = state != TableState.Rows;
+			_stateOverlay.Background = OverlayBackground;
 			_stateOverlay.Arrange(bounds);
 		}
 
@@ -160,31 +211,87 @@ namespace Myra.Graphics2D.UI.Virtualization
 				_stateOverlay = null;
 			}
 
-			var template = state switch
+			var content = state switch
 			{
-				TableState.Error => ErrorTemplate,
-				TableState.Loading => LoadingTemplate,
-				TableState.Empty => EmptyTemplate,
-				_ => null
+				TableState.Error => ErrorContent,
+				TableState.Loading => LoadingContent,
+				TableState.Empty => EmptyContent,
+				_ => default
 			};
 
-			if (template == null)
+			if (content.IsEmpty)
 			{
 				return;
 			}
 
-			_stateOverlay = template();
-			if (_stateOverlay == null)
+			var widget = content.Build();
+			if (widget == null)
 			{
 				return;
 			}
 
-			// Centred by default, since the overlay is arranged into the whole table. A template wanting
-			// something else wraps itself in a panel and sets the alignment there.
-			_stateOverlay.HorizontalAlignment = HorizontalAlignment.Center;
-			_stateOverlay.VerticalAlignment = VerticalAlignment.Center;
+			// Hosted in a panel of its own rather than added directly: the host fills the table so a
+			// background can cover it, while the content stays centred inside. A template wanting
+			// something other than centred wraps itself and sets its own alignment.
+			widget.HorizontalAlignment = HorizontalAlignment.Center;
+			widget.VerticalAlignment = VerticalAlignment.Center;
+
+			_stateOverlay = new Panel();
+			_stateOverlay.Widgets.Add(widget);
 
 			Children.Add(_stateOverlay);
+		}
+
+		/// <summary>
+		/// Shows or hides the busy overlay, which sits over the rows rather than replacing them. Built on
+		/// first use and then only toggled, so a busy spell costs no <c>Children</c> mutation.
+		/// </summary>
+		/// <param name="bounds">The table's content rectangle.</param>
+		private void UpdateBusyOverlay(Rectangle bounds)
+		{
+			if (!IsBusy)
+			{
+				_busySince = null;
+
+				if (_busyOverlay != null)
+				{
+					_busyOverlay.Visible = false;
+				}
+
+				return;
+			}
+
+			_busySince ??= DateTime.UtcNow;
+
+			if (DateTime.UtcNow - _busySince.Value < BusyDelay)
+			{
+				// Still inside the grace period, so keep arranging until it elapses - a rebuild that
+				// settles first shows nothing at all.
+				InvalidateArrange();
+
+				return;
+			}
+
+			if (_busyOverlay == null)
+			{
+				var widget = BusyContent.Build();
+				if (widget == null)
+				{
+					return;
+				}
+
+				widget.HorizontalAlignment = HorizontalAlignment.Center;
+				widget.VerticalAlignment = VerticalAlignment.Center;
+
+				_busyOverlay = new Panel();
+				_busyOverlay.Widgets.Add(widget);
+
+				Children.Add(_busyOverlay);
+			}
+
+			_busyOverlay.Visible = true;
+			_busyOverlay.Background = BusyBackground;
+			_busyOverlay.Arrange(bounds);
 		}
 
 		#endregion

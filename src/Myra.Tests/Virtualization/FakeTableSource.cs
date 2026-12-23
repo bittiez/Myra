@@ -9,7 +9,7 @@ namespace Myra.Tests.Virtualization
 	/// that are not resident, a mailbox, and failures.
 	/// </summary>
 	/// <typeparam name="T">Row type.</typeparam>
-	internal sealed class FakeTableSource<T> : ITableSource<T>
+	internal class FakeTableSource<T> : ITableSource<T>
 	{
 		private readonly Dictionary<int, T> _rows = new Dictionary<int, T>();
 		private readonly Queue<RowPage<T>> _mailbox = new Queue<RowPage<T>>();
@@ -33,6 +33,8 @@ namespace Myra.Tests.Virtualization
 		public int? TotalCount { get; set; }
 
 		public bool IsExhausted { get; set; }
+
+		public bool IsBusy { get; set; }
 
 		public event EventHandler RowsAvailable
 		{
@@ -82,7 +84,7 @@ namespace Myra.Tests.Virtualization
 
 		public void EnsureRows(TableQuery<T> query) => Queries.Add(query);
 
-		public bool TryDequeuePage(out RowPage<T> page)
+		public virtual bool TryDequeuePage(out RowPage<T> page)
 		{
 			if (_mailbox.Count == 0)
 			{

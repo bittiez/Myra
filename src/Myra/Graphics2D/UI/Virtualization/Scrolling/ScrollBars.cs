@@ -158,7 +158,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 			var axis = orientation == Orientation.Vertical ? Vertical : Horizontal;
 			var travel = orientation == Orientation.Vertical ? _verticalThumbMaximum : _horizontalThumbMaximum;
 
-			return thumbDelta * axis.Maximum / travel;
+			// Widened: a 400k-row extent times a few hundred pixels of drag overflows int, and the wrap
+			// flips the sign - which reads as the thumb snapping to the opposite end.
+			return (int)((long)thumbDelta * axis.Maximum / travel);
 		}
 
 		/// <summary>Paints both bars. Draws nothing for an axis that is not overflowing.</summary>

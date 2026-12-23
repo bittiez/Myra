@@ -352,6 +352,24 @@ namespace Myra.Tests.Virtualization
 		}
 
 		[Test]
+		public void DragConversionSurvivesAVeryLargeExtent()
+		{
+			// thumbDelta * Maximum overflows int somewhere around a few hundred thousand rows, and the
+			// wrap flips the sign - which reads as the thumb snapping to the opposite end mid-drag.
+			var bars = Styled();
+			bars.Vertical.Extent = 400_000 * 18;
+			bars.Vertical.Viewport = 200;
+			bars.Layout(new Rectangle(0, 0, 200, 200));
+
+			var down = bars.ThumbDeltaToScrollDelta(300, Orientation.Vertical);
+			var up = bars.ThumbDeltaToScrollDelta(-300, Orientation.Vertical);
+
+			Assert.Greater(down, 0, "dragging down must scroll down");
+			Assert.Less(up, 0, "dragging up must scroll up");
+			Assert.AreEqual(down, -up);
+		}
+
+		[Test]
 		public void DragConversionNeverDividesByZero()
 		{
 			var bars = Styled();

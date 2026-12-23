@@ -35,6 +35,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Raised after a drain changed what the table holds.</summary>
 		public event EventHandler? RowsLoaded;
 
+		/// <summary>
+		/// Raised when a drain added rows past the end of what the table held. Carries where they start
+		/// and how many - the hook a consumer wanting a forced stick handles.
+		/// </summary>
+		public event EventHandler<RowsChangedEventArgs>? RowsAppended;
+
 		/// <summary>Raised when the sort order changes.</summary>
 		public event EventHandler? SortChanged;
 
@@ -64,13 +70,20 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private RowSizing _rowSizing = RowSizing.Auto();
 
 		private ColumnSizing[] _sizings = Array.Empty<ColumnSizing>();
+		private ColumnBounds[] _columnBounds = Array.Empty<ColumnBounds>();
+		private readonly List<TableColumn<T>> _subscribedColumns = new List<TableColumn<T>>();
 		private int[] _autoWidths = Array.Empty<int>();
 		private int[] _columnWidths = Array.Empty<int>();
+		private int[] _previousColumnWidths = Array.Empty<int>();
+		private bool _columnWidthsChanged;
+		private long? _suppressAnchorForVersion;
 		private VirtualTableRow? _sampleRow;
 		private int _totalColumnWidth;
 
-		private Widget? _stateOverlay;
+		private Panel? _stateOverlay;
 		private TableState _overlayState = TableState.Rows;
+		private Panel? _busyOverlay;
+		private DateTime? _busySince;
 
 		private Rectangle _viewportBounds;
 		private IBrush? _alternateRowBackground;
@@ -268,14 +281,47 @@ namespace Myra.Graphics2D.UI.Virtualization
 			set => SetRowBrush(ref _selectionHoverBackground, value);
 		}
 
+		/// <summary>
+		/// True while the source has a query-level operation in flight. Forwarded so a consumer never has
+		/// to reach through to the source for UI-facing state.
+		/// </summary>
+		public bool IsBusy => _source?.IsBusy ?? false;
+
+		/// <summary>
+		/// Brush filling the table behind an empty, loading or error message. Null leaves it unpainted,
+		/// which is fine when the rows are hidden anyway - the message then sits on whatever the table's
+		/// own background is.
+		/// </summary>
+		public IBrush? OverlayBackground { get; set; }
+
+		/// <summary>
+		/// Brush filling the table behind the busy message. This one is a scrim: the stale rows stay
+		/// visible underneath, so a translucent brush is what marks them as not current.
+		/// </summary>
+		public IBrush? BusyBackground { get; set; }
+
 		/// <summary>Shown in place of the rows when there are none and none are coming.</summary>
-		public Func<Widget>? EmptyTemplate { get; set; }
+		public TableContent EmptyContent { get; set; }
 
 		/// <summary>Shown in place of the rows while the first page is still in flight.</summary>
-		public Func<Widget>? LoadingTemplate { get; set; }
+		public TableContent LoadingContent { get; set; }
 
 		/// <summary>Shown in place of the rows when a visible fetch failed.</summary>
-		public Func<Widget>? ErrorTemplate { get; set; }
+		public TableContent ErrorContent { get; set; }
+
+		/// <summary>
+		/// Shown <b>over</b> the rows, not instead of them, while <see cref="IsBusy"/> persists past
+		/// <see cref="BusyDelay"/>. Keeping the stale rows visible is what makes a re-sort read as a
+		/// re-sort rather than as the table emptying itself.
+		/// </summary>
+		public TableContent BusyContent { get; set; } = "Loading...";
+
+		/// <summary>
+		/// How long the source must stay busy before <see cref="BusyContent"/> appears. A rebuild that
+		/// settles inside this shows nothing at all, which is the point - an overlay that flashes for two
+		/// frames is worse than no overlay.
+		/// </summary>
+		public TimeSpan BusyDelay { get; set; } = TimeSpan.FromMilliseconds(150);
 
 		/// <summary>
 		/// Why the visible rows could not be fetched, or null. A prefetch or overscan failure raises
@@ -296,6 +342,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			HorizontalAlignment = HorizontalAlignment.Stretch;
 			VerticalAlignment = VerticalAlignment.Stretch;
 
+			Children.Add(_headerHost);
 			Children.Add(_viewport);
 
 			Columns.CollectionChanged += OnColumnsChanged;
@@ -340,6 +387,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			_scrollOffset = offset;
 			_virtualizer.ScrollOffset = offset;
+			UpdateSticking();
 			InvalidateArrange();
 			ScrollPositionChanged?.Invoke(this, EventArgs.Empty);
 		}
@@ -359,9 +407,41 @@ namespace Myra.Graphics2D.UI.Virtualization
 			var extent = _virtualizer.ExtentMap?.Extent ?? 0;
 
 			return new Point(
-				Cap(_totalColumnWidth, availableSize.X),
+				Cap(NaturalWidth(), availableSize.X),
 				Cap(extent, availableSize.Y));
 		}
+
+		/// <summary>
+		/// Width the columns want, independent of any previous layout pass.
+		/// </summary>
+		/// <returns>The sum of what every column needs, plus the vertical gutter.</returns>
+		/// <remarks>
+		/// Must be finite and must not be derived from the width just offered. Reporting the last pass's
+		/// resolved total makes a parent that sizes to content ratchet down by the gutter each measure;
+		/// reporting "everything offered" because a column fills makes it swell to whatever the measure
+		/// pass happened to pass in, which for an unconstrained parent is the screen. A share contributes
+		/// only its floor here - expanding is what arrange is for.
+		/// </remarks>
+		private int NaturalWidth()
+		{
+			var total = 0;
+
+			for (var i = 0; i < _sizings.Length; i++)
+			{
+				total += _sizings[i].Type switch
+				{
+					ColumnSizingType.Pixels => (int)_sizings[i].Value,
+					ColumnSizingType.Auto => i < _autoWidths.Length ? _autoWidths[i] : 0,
+					_ => ColumnFloor(i)
+				};
+			}
+
+			return total == 0 ? 0 : total + _scrollBars.VerticalWidth;
+		}
+
+		/// <summary>Smallest width a share-sized column will ever resolve to.</summary>
+		private int ColumnFloor(int index) =>
+			index < Columns.Count ? Columns[index].MinWidth ?? MinColumnWidth : MinColumnWidth;
 
 		/// <inheritdoc />
 		protected override void InternalArrange()
@@ -384,6 +464,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			ClampScroll(viewportBounds.Height);
 			UpdateScrollBars(bounds, viewportBounds);
 			UpdateStateOverlay(bounds);
+			UpdateBusyOverlay(bounds);
 
 			_viewport.Arrange(viewportBounds);
 
@@ -396,6 +477,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <inheritdoc />
 		public override void InternalRender(RenderContext context)
 		{
+			UpdatePaging();
+
 			if (_pagesPending)
 			{
 				_pagesPending = false;
@@ -452,6 +535,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 				_scrollBars.ApplyStyle(tableStyle.ScrollStyle);
 			}
 
+			_headerStyle = tableStyle.HeaderStyle;
+			HeaderBackground = tableStyle.HeaderBackground;
+			OverlayBackground = tableStyle.OverlayBackground;
+			BusyBackground = tableStyle.BusyBackground;
+			_headerHeight = 0;
 			AlternateRowBackground = tableStyle.AlternateRowBackground;
 			RowHoverBackground = tableStyle.RowHoverBackground;
 			SelectionBackground = tableStyle.SelectionBackground;

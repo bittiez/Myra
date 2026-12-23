@@ -16,6 +16,11 @@ namespace Myra.Graphics2D.UI.Styles
 		public LabelStyle HeaderStyle { get; set; }
 
 		/// <summary>
+		/// Gets or sets the brush painted behind the header row.
+		/// </summary>
+		public IBrush HeaderBackground { get; set; }
+
+		/// <summary>
 		/// Gets or sets the style applied to text cells.
 		/// </summary>
 		public LabelStyle TextCellStyle { get; set; }
@@ -41,6 +46,17 @@ namespace Myra.Graphics2D.UI.Styles
 		public IBrush RowHoverBackground { get; set; }
 
 		/// <summary>
+		/// Gets or sets the brush filling the table behind an empty, loading or error message.
+		/// </summary>
+		public IBrush OverlayBackground { get; set; }
+
+		/// <summary>
+		/// Gets or sets the brush filling the table behind the busy message. A scrim: the stale rows stay
+		/// visible underneath it.
+		/// </summary>
+		public IBrush BusyBackground { get; set; }
+
+		/// <summary>
 		/// Gets or sets the row height the table starts from, before it has measured anything.
 		/// Must be positive: it seeds the extent map, whose minimum row height divides the pool size.
 		/// </summary>
@@ -62,11 +78,14 @@ namespace Myra.Graphics2D.UI.Styles
 		{
 			ScrollStyle = style.ScrollStyle == null ? null : new ScrollViewerStyle(style.ScrollStyle);
 			HeaderStyle = style.HeaderStyle == null ? null : new LabelStyle(style.HeaderStyle);
+			HeaderBackground = style.HeaderBackground;
 			TextCellStyle = style.TextCellStyle == null ? null : new LabelStyle(style.TextCellStyle);
 			SelectionBackground = style.SelectionBackground;
 			SelectionHoverBackground = style.SelectionHoverBackground;
 			AlternateRowBackground = style.AlternateRowBackground;
 			RowHoverBackground = style.RowHoverBackground;
+			OverlayBackground = style.OverlayBackground;
+			BusyBackground = style.BusyBackground;
 			DefaultRowHeight = style.DefaultRowHeight;
 		}
 

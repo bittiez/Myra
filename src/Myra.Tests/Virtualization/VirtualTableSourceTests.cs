@@ -38,6 +38,8 @@ namespace Myra.Tests.Virtualization
 		{
 			var table = new VirtualTable<Entry>
 			{
+				// Chrome has its own fixture; these are about rows.
+				ShowHeader = false,
 				RowSizing = RowSizing.Pixels(RowHeight),
 				Source = source
 			};
@@ -66,7 +68,7 @@ namespace Myra.Tests.Virtualization
 
 		private static void Gather(Widget parent, List<string> texts)
 		{
-			if (parent is VirtualTableRow row && row.Visible)
+			if (parent is VirtualTableRow row && !(parent is VirtualTableHeaderRow) && row.Visible)
 			{
 				foreach (var cell in row.Children)
 				{
@@ -201,7 +203,8 @@ namespace Myra.Tests.Virtualization
 
 			Assert.AreEqual("first", texts[0]);
 			Assert.AreEqual("second", texts[1]);
-			Assert.AreEqual(string.Empty, texts[2], "a row whose page has not landed is blank, not stale");
+			Assert.AreEqual(TableColumn<Entry>.PlaceholderText, texts[2],
+				"a row whose page has not landed reads as provisional, not as empty and not as stale");
 		}
 
 		[Test]
@@ -251,9 +254,11 @@ namespace Myra.Tests.Virtualization
 
 			var table = new VirtualTable<Entry>
 			{
+				// Chrome has its own fixture; these are about rows.
+				ShowHeader = false,
 				RowSizing = RowSizing.Pixels(RowHeight),
-				LoadingTemplate = () => new Label { Text = "loading" },
-				EmptyTemplate = () => new Label { Text = "empty" },
+				LoadingContent = new TableContent(() => new Label { Text = "loading" }),
+				EmptyContent = new TableContent(() => new Label { Text = "empty" }),
 				Source = source
 			};
 			table.Columns.Add(TableColumn.Text<Entry>("Name", e => e.Name, ColumnSizing.Fill()));
@@ -279,9 +284,11 @@ namespace Myra.Tests.Virtualization
 
 			var table = new VirtualTable<Entry>
 			{
+				// Chrome has its own fixture; these are about rows.
+				ShowHeader = false,
 				RowSizing = RowSizing.Pixels(RowHeight),
-				LoadingTemplate = () => new Label { Text = "loading" },
-				EmptyTemplate = () => new Label { Text = "empty" },
+				LoadingContent = new TableContent(() => new Label { Text = "loading" }),
+				EmptyContent = new TableContent(() => new Label { Text = "empty" }),
 				Source = source
 			};
 			table.Columns.Add(TableColumn.Text<Entry>("Name", e => e.Name, ColumnSizing.Fill()));
@@ -326,7 +333,7 @@ namespace Myra.Tests.Virtualization
 		{
 			var source = new FakeTableSource<Entry> { LoadedCount = 0, TotalCount = 100, IsExhausted = false };
 			var table = MakeTable(source, out var desktop, out _);
-			Assert.AreEqual(string.Empty, BoundTexts(table)[0]);
+			Assert.AreEqual(TableColumn<Entry>.PlaceholderText, BoundTexts(table)[0]);
 
 			source.SetRow(0, Columns.Row("arrived"));
 			source.Enqueue(new RowPage<Entry>(0, new[] { Columns.Row("arrived") }, 100, false, table.QueryVersion));
@@ -362,7 +369,7 @@ namespace Myra.Tests.Virtualization
 			}
 
 			var table = MakeTable(source, out var desktop, out _);
-			table.ErrorTemplate = () => new Label { Text = "broken" };
+			table.ErrorContent = new TableContent(() => new Label { Text = "broken" });
 
 			TableErrorEventArgs reported = null;
 			table.FetchFailed += (_, args) => reported = args;
@@ -387,7 +394,7 @@ namespace Myra.Tests.Virtualization
 			}
 
 			var table = MakeTable(source, out var desktop, out _);
-			table.ErrorTemplate = () => new Label { Text = "broken" };
+			table.ErrorContent = new TableContent(() => new Label { Text = "broken" });
 
 			TableErrorEventArgs reported = null;
 			table.FetchFailed += (_, args) => reported = args;

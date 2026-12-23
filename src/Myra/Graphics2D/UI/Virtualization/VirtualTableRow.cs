@@ -79,6 +79,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="columnIndex">Column position.</param>
 		/// <returns>The cell.</returns>
 		/// <exception cref="ArgumentOutOfRangeException">There is no cell at that position.</exception>
+		/// <summary>Reads one cell. Visible to the test assembly, which has no other way in.</summary>
+		/// <param name="columnIndex">Column position.</param>
+		/// <returns>The cell.</returns>
+		internal Widget GetCellForTest(int columnIndex) => GetCell(columnIndex);
+
 		internal Widget GetCell(int columnIndex)
 		{
 			if (columnIndex < 0 || columnIndex >= _cells.Length)

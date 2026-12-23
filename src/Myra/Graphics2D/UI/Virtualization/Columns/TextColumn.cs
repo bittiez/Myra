@@ -100,6 +100,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				Wrap = false,
 				AutoEllipsisMethod = AutoEllipsisMethod.Character,
+				ClipToBounds = true,
 				VerticalAlignment = VerticalAlignment.Center
 			};
 
@@ -107,6 +108,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 		public override void Bind(Widget cell, T item) => ((Label)cell).Text = Accessor(item);
 
 		/// <inheritdoc />
-		public override void BindPlaceholder(Widget cell) => ((Label)cell).Text = string.Empty;
+		public override void BindPlaceholder(Widget cell) => ((Label)cell).Text = PlaceholderText;
 	}
 }

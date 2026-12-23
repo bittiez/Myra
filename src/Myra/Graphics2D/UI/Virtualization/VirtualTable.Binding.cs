@@ -21,11 +21,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			_sizings = new ColumnSizing[Columns.Count];
+			_columnBounds = new ColumnBounds[Columns.Count];
 			_autoWidths = new int[Columns.Count];
 			_columnWidths = new int[Columns.Count];
 
 			RefreshSizings();
 			RebuildCells();
+			RebuildHeader();
 
 			_cellsDirty = false;
 		}
@@ -35,6 +37,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 			for (var i = 0; i < Columns.Count; i++)
 			{
 				_sizings[i] = Columns[i].Sizing;
+
+				// A column with no minimum of its own still gets the table's, so no mode can resolve a
+				// column down to something there is no way to grab again.
+				_columnBounds[i] = new ColumnBounds(Columns[i].MinWidth ?? MinColumnWidth, Columns[i].MaxWidth);
 			}
 		}
 
@@ -260,6 +266,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 					row.Visible = true;
 					ReleaseFocusOnRecycle(row, index);
+
+					if (_columnWidthsChanged)
+					{
+						row.InvalidateArrange();
+					}
 
 					if (index < _boundRowCount && source.TryGetRow(index, out var item))
 					{

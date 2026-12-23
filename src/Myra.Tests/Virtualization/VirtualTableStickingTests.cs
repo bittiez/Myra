@@ -1,0 +1,474 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using Myra.Graphics2D.UI;
+using Myra.Graphics2D.UI.Virtualization;
+using NUnit.Framework;
+
+namespace Myra.Tests.Virtualization
+{
+	/// <summary>
+	/// Sticky edges, anchor preservation across a drain, and key-based scrolling. Rows arrive through a
+	/// hand-driven source so the before-and-after of a drain is exact.
+	/// </summary>
+	[TestFixture]
+	public class VirtualTableStickingTests
+	{
+		private const int RowHeight = 20;
+		private const int ViewportHeight = 200;
+		private const int VisibleRows = ViewportHeight / RowHeight;
+
+		private Func<MouseInfo> _originalGetter;
+
+		[SetUp]
+		public void SetUp()
+		{
+			_originalGetter = MyraEnvironment.MouseInfoGetter;
+			var mouse = new MouseInfo { Position = new Point(-100, -100) };
+			MyraEnvironment.MouseInfoGetter = () => mouse;
+		}
+
+		[TearDown]
+		public void TearDown()
+		{
+			MyraEnvironment.MouseInfoGetter = _originalGetter;
+		}
+
+		/// <summary>
+		/// Source holding a list it can be told to grow at either end. Rows and counts are published when
+		/// its page is dequeued, not when the list changes - a real source applies a page during the
+		/// drain, and growing eagerly would make an append look like it had always been there.
+		/// </summary>
+		private sealed class GrowingSource : FakeTableSource<Entry>
+		{
+			private readonly List<Entry> _rows = new List<Entry>();
+			private bool _publishPending;
+
+			public void Seed(int count)
+			{
+				Grow(count, append: true, label: "row");
+				Publish();
+			}
+
+			public void Append(int count) => Grow(count, append: true, label: "appended");
+
+			public void Prepend(int count) => Grow(count, append: false, label: "prepended");
+
+			public override bool TryDequeuePage(out RowPage<Entry> page)
+			{
+				var dequeued = base.TryDequeuePage(out page);
+
+				if (dequeued && _publishPending)
+				{
+					_publishPending = false;
+					Publish();
+				}
+
+				return dequeued;
+			}
+
+			private void Grow(int count, bool append, string label)
+			{
+				for (var i = 0; i < count; i++)
+				{
+					var row = Columns.Row(label + " " + i, append ? _rows.Count : -1 - i);
+
+					if (append)
+					{
+						_rows.Add(row);
+					}
+					else
+					{
+						_rows.Insert(0, row);
+					}
+				}
+
+				_publishPending = true;
+			}
+
+			private void Publish()
+			{
+				for (var i = 0; i < _rows.Count; i++)
+				{
+					SetRow(i, _rows[i]);
+				}
+
+				LoadedCount = _rows.Count;
+				TotalCount = _rows.Count;
+				IsExhausted = true;
+			}
+		}
+
+		private static VirtualTable<Entry> MakeTable(GrowingSource source, out Desktop desktop)
+		{
+			var table = new VirtualTable<Entry>
+			{
+				// Chrome has its own fixture; these are about rows.
+				ShowHeader = false,
+				RowSizing = RowSizing.Pixels(RowHeight),
+
+				// Overscan binds rows outside the viewport, and these tests read the topmost bound row.
+				Overscan = 0,
+				Source = source
+			};
+			table.Columns.Add(TableColumn.Text<Entry>("Name", e => e.Name, ColumnSizing.Fill()));
+
+			var root = new Panel { Width = 300, Height = ViewportHeight };
+			root.Widgets.Add(table);
+
+			desktop = new Desktop
+			{
+				BoundsFetcher = () => new Rectangle(0, 0, 300, ViewportHeight),
+				Root = root
+			};
+			desktop.Render();
+
+			// One settling drain. Assigning a source suppresses anchoring until that query's own rows have
+			// landed, so without this every test would do its first append on the suppressed drain.
+			Deliver(source, table, desktop);
+
+			return table;
+		}
+
+		/// <summary>Signals the mailbox and lets the table drain, as a real arrival would.</summary>
+		private static void Deliver(GrowingSource source, VirtualTable<Entry> table, Desktop desktop)
+		{
+			source.Enqueue(new RowPage<Entry>(0, Array.Empty<Entry>(), source.TotalCount, true, table.QueryVersion));
+			desktop.Render();
+			desktop.Render();
+		}
+
+		private static string TopRowName(VirtualTable<Entry> table)
+		{
+			var found = new List<VirtualTableRow>();
+			Gather(table, found);
+
+			VirtualTableRow top = null;
+			foreach (var row in found)
+			{
+				if (row.Visible && (top == null || row.RowIndex < top.RowIndex))
+				{
+					top = row;
+				}
+			}
+
+			foreach (var cell in top.Children)
+			{
+				return ((Label)cell).Text;
+			}
+
+			throw new InvalidOperationException("row has no cells");
+		}
+
+		private static void Gather(Widget parent, List<VirtualTableRow> found)
+		{
+			if (parent is VirtualTableRow row && !(parent is VirtualTableHeaderRow))
+			{
+				found.Add(row);
+			}
+
+			foreach (var child in parent.Children)
+			{
+				Gather(child, found);
+			}
+		}
+
+		#region Engagement
+
+		[Test]
+		public void StickingIsOffByDefault()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out _);
+
+			Assert.AreEqual(StickEdges.None, table.StickEdges);
+			Assert.IsFalse(table.IsSticking);
+		}
+
+		[Test]
+		public void ParkingAtAFollowedEdgeEngagesIt()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+			table.StickEdges = StickEdges.End;
+
+			table.ScrollToEnd();
+			desktop.Render();
+
+			Assert.IsTrue(table.IsSticking);
+		}
+
+		[Test]
+		public void ScrollingAwayDisengagesAndComingBackReEngages()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+			table.StickEdges = StickEdges.End;
+
+			table.ScrollToEnd();
+			desktop.Render();
+			Assert.IsTrue(table.IsSticking);
+
+			table.SetScrollOffset(500);
+			desktop.Render();
+			Assert.IsFalse(table.IsSticking, "scrolling away must let go on its own");
+
+			table.ScrollToEnd();
+			desktop.Render();
+			Assert.IsTrue(table.IsSticking, "and returning must take hold again");
+		}
+
+		[Test]
+		public void TheThresholdDecidesHowCloseCountsAsAtTheEdge()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+			table.StickEdges = StickEdges.Start;
+			table.StickThresholdPx = 4;
+
+			table.SetScrollOffset(3);
+			desktop.Render();
+			Assert.IsTrue(table.IsSticking);
+
+			table.SetScrollOffset(5);
+			desktop.Render();
+			Assert.IsFalse(table.IsSticking);
+		}
+
+		[Test]
+		public void FollowingTheStartIgnoresTheBottom()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+			table.StickEdges = StickEdges.Start;
+
+			table.ScrollToEnd();
+			desktop.Render();
+
+			Assert.IsFalse(table.IsSticking);
+		}
+
+		#endregion
+
+		#region Following
+
+		[Test]
+		public void StickingToTheEndFollowsAnAppend()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+			table.StickEdges = StickEdges.End;
+			table.ScrollToEnd();
+			desktop.Render();
+			var before = table.ScrollOffset;
+
+			source.Append(20);
+			Deliver(source, table, desktop);
+
+			Assert.Greater(table.ScrollOffset, before, "the view should have followed the new rows down");
+			Assert.AreEqual(120 * RowHeight - ViewportHeight, table.ScrollOffset);
+		}
+
+		[Test]
+		public void NotStickingLeavesTheViewWhereItIs()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+			table.SetScrollOffset(500);
+			desktop.Render();
+
+			source.Append(20);
+			Deliver(source, table, desktop);
+
+			Assert.AreEqual(500, table.ScrollOffset, "an append past the end moves nothing above the viewport");
+		}
+
+		[Test]
+		public void PrependingDoesNotRaiseRowsAppended()
+		{
+			// The count grows either way, so a count alone cannot tell the two apart - the tell is the top
+			// row having moved down.
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+			table.SetScrollOffset(20 * RowHeight);
+			desktop.Render();
+
+			RowsChangedEventArgs reported = null;
+			table.RowsAppended += (_, args) => reported = args;
+
+			source.Prepend(5);
+			Deliver(source, table, desktop);
+
+			Assert.IsNull(reported, "rows inserted above the viewport were not appended");
+		}
+
+		[Test]
+		public void AnAppendRaisesRowsAppendedWithItsRange()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+
+			RowsChangedEventArgs reported = null;
+			table.RowsAppended += (_, args) => reported = args;
+
+			source.Append(20);
+			Deliver(source, table, desktop);
+
+			Assert.IsNotNull(reported);
+			Assert.AreEqual(100, reported.Start);
+			Assert.AreEqual(20, reported.Count);
+		}
+
+		#endregion
+
+		#region Anchoring
+
+		[Test]
+		public void RowsArrivingAboveTheViewportKeepTheTopRowInPlace()
+		{
+			// Without this the view would appear to jump: the same pixel offset now shows different rows.
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+
+			table.SetScrollOffset(20 * RowHeight);
+			desktop.Render();
+			var anchorName = TopRowName(table);
+			Assert.AreEqual("row 20", anchorName);
+
+			source.Prepend(5);
+			Deliver(source, table, desktop);
+
+			Assert.AreEqual(anchorName, TopRowName(table), "the row at the top must still be at the top");
+			Assert.AreEqual(25 * RowHeight, table.ScrollOffset);
+		}
+
+		[Test]
+		public void StickingBeatsAnchoring()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+			table.StickEdges = StickEdges.Start;
+			table.ScrollToStart();
+			desktop.Render();
+			Assert.IsTrue(table.IsSticking);
+
+			source.Prepend(5);
+			Deliver(source, table, desktop);
+
+			Assert.AreEqual(0, table.ScrollOffset, "parked at the top means following the top");
+			Assert.AreEqual("prepended 4", TopRowName(table));
+		}
+
+		[Test]
+		public void AQueryChangeReturnsToTheTopRatherThanAnchoring()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+			table.SetScrollOffset(20 * RowHeight);
+			desktop.Render();
+
+			table.Filter = Columns.Level().GreaterOrEqual(0);
+			desktop.Render();
+
+			Assert.AreEqual(0, table.ScrollOffset, "a reorder makes the old position meaningless");
+		}
+
+		[Test]
+		public void ASortDoesNotAnchorTheOldTopRowToItsNewPosition()
+		{
+			// The bug: a descending sort re-pinned the row that had been on top, which is now near the
+			// bottom - so sorting scrolled there instead of returning to the top.
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+			table.SetScrollOffset(10 * RowHeight);
+			desktop.Render();
+
+			table.Sort.Add(Columns.Level().Descending());
+			desktop.Render();
+			Deliver(source, table, desktop);
+
+			Assert.AreEqual(0, table.ScrollOffset, "a sort returns to the top and stays there");
+		}
+
+		[Test]
+		public void AnchoringKeepsThePositionWithinThePartiallyScrolledRow()
+		{
+			// Anchoring to the row's top edge alone shifted the view by however much of that row was
+			// already hidden, which read as scrolling up by one row.
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+
+			const int fraction = 7;
+			table.SetScrollOffset(20 * RowHeight + fraction);
+			desktop.Render();
+
+			source.Prepend(5);
+			Deliver(source, table, desktop);
+
+			Assert.AreEqual(25 * RowHeight + fraction, table.ScrollOffset,
+				"the view must land exactly where it was relative to the anchor row");
+		}
+
+		#endregion
+
+		#region Scrolling to a key
+
+		[Test]
+		public void ScrollingToAKnownKeyLandsOnItsRow()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+
+			var key = source.GetKey(40);
+			Assert.IsTrue(table.TryScrollToKey(key));
+			desktop.Render();
+
+			Assert.AreEqual(40 * RowHeight, table.ScrollOffset);
+			Assert.AreEqual("row 40", TopRowName(table));
+		}
+
+		[Test]
+		public void ScrollingToAnUnknownKeyReportsFailureAndMovesNothing()
+		{
+			var source = new GrowingSource();
+			source.Seed(100);
+			var table = MakeTable(source, out var desktop);
+			table.SetScrollOffset(100);
+			desktop.Render();
+
+			Assert.IsFalse(table.TryScrollToKey(Columns.Row("ghost")));
+			Assert.IsFalse(table.TryScrollToKey(null));
+			Assert.AreEqual(100, table.ScrollOffset);
+		}
+
+		[Test]
+		public void ScrollingToAKeyIsClampedLikeAnyOtherOffset()
+		{
+			var source = new GrowingSource();
+			source.Seed(VisibleRows + 2);
+			var table = MakeTable(source, out var desktop);
+
+			Assert.IsTrue(table.TryScrollToKey(source.GetKey(VisibleRows + 1)));
+			desktop.Render();
+
+			Assert.AreEqual((VisibleRows + 2) * RowHeight - ViewportHeight, table.ScrollOffset);
+		}
+
+		#endregion
+	}
+}

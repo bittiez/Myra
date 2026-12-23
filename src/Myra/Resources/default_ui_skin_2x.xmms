@@ -108,7 +108,7 @@
     <ScrollViewerStyle HorizontalScrollBackground="scroll-horizontal" HorizontalScrollKnob="scroll-knob-horizontal" VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" />
   </ScrollViewerStyles>
   <VirtualTableStyles>
-    <VirtualTableStyle DefaultRowHeight="40" SelectionBackground="button-down" RowHoverBackground="button-over">
+    <VirtualTableStyle DefaultRowHeight="40" SelectionBackground="button-down" RowHoverBackground="button-over" HeaderBackground="button">
       <ScrollStyle HorizontalScrollBackground="scroll-horizontal" HorizontalScrollKnob="scroll-knob-horizontal" VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" />
       <HeaderStyle TextColor="White" Font="default-font" />
       <TextCellStyle TextColor="White" Font="default-font" />

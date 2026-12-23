@@ -30,6 +30,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_lastWindowLimit = 0;
 			_sampleDirty = true;
 
+			// No anchoring until this version's own rows have landed: the row that was on top belongs to
+			// the old ordering, and re-pinning it is what sent a descending sort straight to the bottom.
+			// Held against the version rather than as a one-shot, so an unrelated drain cannot clear it.
+			_suppressAnchorForVersion = QueryVersion;
+
 			// Every recorded index refers to the old ordering, so the rule cannot survive a reorder.
 			ResetSelection();
 
@@ -44,10 +49,34 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		private void OnColumnsChanged(object? sender, NotifyCollectionChangedEventArgs args)
 		{
+			ResubscribeColumns();
+
 			_cellsDirty = true;
 			_sampleDirty = true;
 			InvalidateMeasure();
 		}
+
+		/// <summary>
+		/// Re-hooks every column's change notification. Columns outlive the table that shows them, so a
+		/// missed unhook would keep a removed table reachable through one.
+		/// </summary>
+		private void ResubscribeColumns()
+		{
+			for (var i = 0; i < _subscribedColumns.Count; i++)
+			{
+				_subscribedColumns[i].Changed -= OnColumnChanged;
+			}
+
+			_subscribedColumns.Clear();
+
+			for (var i = 0; i < Columns.Count; i++)
+			{
+				Columns[i].Changed += OnColumnChanged;
+				_subscribedColumns.Add(Columns[i]);
+			}
+		}
+
+		private void OnColumnChanged() => InvalidateArrange();
 
 		#endregion
 		#region Mailbox
@@ -96,6 +125,24 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
+			var anchoring = _suppressAnchorForVersion != QueryVersion;
+
+			var rowCountBefore = CurrentRowCount();
+
+			// Captured even when anchoring is suppressed: it is also how an insertion above the viewport
+			// is told from an append, which a count alone cannot distinguish.
+			var anchorIndex = TopVisibleIndex();
+			var anchorKey = anchorIndex < 0 ? null : source.GetKey(anchorIndex);
+			var anchorFraction = anchorIndex < 0 ? 0 : _scrollOffset - _virtualizer.ExtentMap!.OffsetOf(anchorIndex);
+
+			if (!anchoring)
+			{
+				anchorIndex = -1;
+				anchorKey = null;
+			}
+			var atFollowedEdge = IsAtFollowedEdge(out var stickToEnd);
+			var sticking = anchoring && IsSticking && atFollowedEdge;
+
 			var applied = false;
 
 			while (source.TryDequeuePage(out var page))
@@ -120,6 +167,25 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
+			// This version's rows are in, so anchoring is meaningful again from here on.
+			_suppressAnchorForVersion = null;
+
+			var rowCountAfter = CurrentRowCount();
+			if (rowCountAfter > rowCountBefore && !InsertedAbove(source, anchorKey, anchorIndex))
+			{
+				RowsAppended?.Invoke(this, new RowsChangedEventArgs(rowCountBefore, rowCountAfter - rowCountBefore));
+			}
+
+			// Sticking wins: a view parked at an edge follows it, whatever moved above.
+			if (sticking)
+			{
+				SetScrollOffset(stickToEnd ? int.MaxValue : 0);
+			}
+			else
+			{
+				RestoreAnchor(anchorIndex, anchorKey, anchorFraction);
+			}
+
 			// Never InvalidateMeasure here: that walks to the root every time a page lands, which is
 			// exactly the cascade the bind loop suppresses.
 			InvalidateArrange();
@@ -135,6 +201,59 @@ namespace Myra.Graphics2D.UI.Virtualization
 				LastError = page.Error;
 				InvalidateArrange();
 			}
+		}
+
+		/// <summary>
+		/// Whether the rows that arrived went in above the viewport rather than onto the end. The row
+		/// count grows either way, so the only tell is the top row having moved down.
+		/// </summary>
+		/// <param name="source">Source to resolve the anchor against.</param>
+		/// <param name="anchorKey">The top row's identity before the drain, or null.</param>
+		/// <param name="anchorIndex">Where it sat before the drain.</param>
+		/// <returns>True when the top row moved down.</returns>
+		private static bool InsertedAbove(ITableSource<T> source, object? anchorKey, int anchorIndex) =>
+			anchorKey != null
+			&& anchorIndex >= 0
+			&& source.TryGetIndexOf(anchorKey, out var currentIndex)
+			&& currentIndex > anchorIndex;
+
+		/// <summary>Row at the top of the viewport, or -1 when there is nothing to anchor to.</summary>
+		private int TopVisibleIndex()
+		{
+			var map = _virtualizer.ExtentMap;
+
+			return map == null || map.Count == 0 ? -1 : map.IndexAt(_scrollOffset);
+		}
+
+		/// <summary>
+		/// Keeps the row that was at the top of the viewport there, when rows arriving pushed it down.
+		/// An append past the end moves nothing, so the pixel offset is simply left alone.
+		/// </summary>
+		/// <param name="previousIndex">Where the anchor row sat before the drain.</param>
+		/// <param name="key">The anchor row's identity, or null when it had none.</param>
+		/// <param name="fraction">How far into the anchor row the viewport started, so a partially
+		/// scrolled row is put back exactly rather than snapped to its top edge.</param>
+		private void RestoreAnchor(int previousIndex, object? key, int fraction)
+		{
+			if (key == null || previousIndex < 0 || _source == null)
+			{
+				return;
+			}
+
+			if (!_source.TryGetIndexOf(key, out var currentIndex) || currentIndex == previousIndex)
+			{
+				return;
+			}
+
+			var map = _virtualizer.ExtentMap;
+			if (map == null || currentIndex > map.Count)
+			{
+				// Falls back to holding the pixel offset: the row moved somewhere the extent cannot
+				// address yet, so there is nothing better to aim at.
+				return;
+			}
+
+			SetScrollOffset(map.OffsetOf(currentIndex) + fraction);
 		}
 
 		private bool OverlapsVisibleWindow(int start) =>

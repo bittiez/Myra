@@ -30,6 +30,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private readonly List<PendingSelection> _pendingSelections = new List<PendingSelection>();
 		private int _rangeAnchor = -1;
 
+		/// <summary>
+		/// The selection as it stood before the current shift-range was applied, so the next shift-click
+		/// can replace that range rather than union with it.
+		/// </summary>
+		private HashSet<object>? _rangeBaseKeys;
+		private bool _rangeBaseInverted;
+
 		#endregion
 
 		#region Public accessors
@@ -249,6 +256,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			// shift-clicks keeps growing the same range rather than walking it.
 			if (multi && Desktop.IsShiftDown && _rangeAnchor >= 0)
 			{
+				RestoreRangeBase();
 				SelectRange(_rangeAnchor, index);
 
 				return;
@@ -258,12 +266,14 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				SetSelectedRange(index, index, !IsSelected(index));
 				_rangeAnchor = index;
+				CaptureRangeBase();
 
 				return;
 			}
 
 			SelectOnly(index);
 			_rangeAnchor = index;
+			CaptureRangeBase();
 		}
 
 		#endregion
@@ -306,6 +316,37 @@ namespace Myra.Graphics2D.UI.Virtualization
 		#endregion
 
 		#region Private methods
+
+		/// <summary>
+		/// Remembers the selection a shift-range will extend from. Taken on a plain or ctrl click, which
+		/// are the gestures that move the anchor.
+		/// </summary>
+		private void CaptureRangeBase()
+		{
+			_rangeBaseKeys = new HashSet<object>(_selectionKeys);
+			_rangeBaseInverted = _inverted;
+		}
+
+		/// <summary>
+		/// Puts the selection back to what it was before the last shift-range, so a run of shift-clicks
+		/// reshapes one range instead of accumulating every range it passed through.
+		/// </summary>
+		private void RestoreRangeBase()
+		{
+			if (_rangeBaseKeys == null)
+			{
+				return;
+			}
+
+			_selectionKeys.Clear();
+			foreach (var key in _rangeBaseKeys)
+			{
+				_selectionKeys.Add(key);
+			}
+
+			_inverted = _rangeBaseInverted;
+			_pendingSelections.Clear();
+		}
 
 		private void SelectOnly(int index)
 		{
@@ -451,6 +492,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_selectionKeys.Clear();
 			_pendingSelections.Clear();
 			_rangeAnchor = -1;
+			_rangeBaseKeys = null;
 
 			if (hadSelection)
 			{

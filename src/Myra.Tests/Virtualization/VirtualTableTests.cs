@@ -44,7 +44,7 @@ namespace Myra.Tests.Virtualization
 
 		private static void Gather<TWidget>(Widget parent, List<TWidget> found) where TWidget : Widget
 		{
-			if (parent is TWidget match)
+			if (parent is TWidget match && !(parent is VirtualTableHeaderRow))
 			{
 				found.Add(match);
 			}
@@ -71,6 +71,8 @@ namespace Myra.Tests.Virtualization
 		{
 			var table = new VirtualTable<Entry>
 			{
+				// Chrome has its own fixture; these are about rows.
+				ShowHeader = false,
 				RowSizing = RowSizing.Pixels(RowHeight),
 				Source = new InMemoryRowSource<Entry>(rows)
 			};
@@ -89,6 +91,26 @@ namespace Myra.Tests.Virtualization
 			desktop.Render();
 
 			return table;
+		}
+
+		/// <summary>
+		/// Pins a table's in-memory source to inline rebuilds, for tests that assert immediately after
+		/// construction and cannot wait a frame for a background one.
+		/// </summary>
+		private static void ForceSynchronousRebuild(VirtualTable<Entry> table)
+		{
+			((InMemoryRowSource<Entry>)table.Source).AsyncRebuildThreshold = 0;
+			table.Refresh();
+
+			for (var child = (Widget)table; child != null; child = child.Parent)
+			{
+				if (child.Desktop != null)
+				{
+					child.Desktop.Render();
+
+					break;
+				}
+			}
 		}
 
 		private static List<string> BoundNames(VirtualTable<Entry> table)
@@ -119,7 +141,7 @@ namespace Myra.Tests.Virtualization
 		{
 			foreach (var child in table.Children)
 			{
-				if (child is VirtualTableViewport viewport)
+				if (child is VirtualTableViewport viewport && !(child is VirtualTableHeaderHost))
 				{
 					return viewport;
 				}
@@ -177,6 +199,11 @@ namespace Myra.Tests.Virtualization
 		{
 			var small = MakeTable(MakeRows(50), out _);
 			var huge = MakeTable(MakeRows(400_000), out _);
+
+			// Force the rebuild inline: past AsyncRebuildThreshold it goes to the thread pool and the pool
+			// would not be sized yet when this reads it.
+			ForceSynchronousRebuild(small);
+			ForceSynchronousRebuild(huge);
 
 			var smallPool = Collect<VirtualTableRow>(small).Count;
 			var hugePool = Collect<VirtualTableRow>(huge).Count;
@@ -399,8 +426,10 @@ namespace Myra.Tests.Virtualization
 		{
 			var table = new VirtualTable<Entry>
 			{
+				// Chrome has its own fixture; these are about rows.
+				ShowHeader = false,
 				RowSizing = RowSizing.Pixels(RowHeight),
-				EmptyTemplate = () => new Label { Text = "nothing here" },
+				EmptyContent = new TableContent(() => new Label { Text = "nothing here" }),
 				Source = new InMemoryRowSource<Entry>(new List<Entry>())
 			};
 			table.Columns.Add(TableColumn.Text<Entry>("Name", e => e.Name));
@@ -434,8 +463,10 @@ namespace Myra.Tests.Virtualization
 
 			var table = new VirtualTable<Entry>
 			{
+				// Chrome has its own fixture; these are about rows.
+				ShowHeader = false,
 				RowSizing = RowSizing.Pixels(RowHeight),
-				EmptyTemplate = () => new Label { Text = "nothing here" },
+				EmptyContent = new TableContent(() => new Label { Text = "nothing here" }),
 				Source = source
 			};
 			table.Columns.Add(TableColumn.Text<Entry>("Name", e => e.Name));
@@ -539,6 +570,8 @@ namespace Myra.Tests.Virtualization
 			var rows = MakeRows(100);
 			var table = new VirtualTable<Entry>
 			{
+				// Chrome has its own fixture; these are about rows.
+				ShowHeader = false,
 				RowSizing = RowSizing.Auto(),
 				Source = new InMemoryRowSource<Entry>(rows)
 			};
@@ -564,6 +597,8 @@ namespace Myra.Tests.Virtualization
 		{
 			var table = new VirtualTable<Entry>
 			{
+				// Chrome has its own fixture; these are about rows.
+				ShowHeader = false,
 				RowSizing = RowSizing.PerItem(),
 				Source = new InMemoryRowSource<Entry>(MakeRows(10))
 			};
@@ -586,6 +621,8 @@ namespace Myra.Tests.Virtualization
 			var rows = MakeRows(20);
 			var table = new VirtualTable<Entry>
 			{
+				// Chrome has its own fixture; these are about rows.
+				ShowHeader = false,
 				RowHeightProvider = e => 10 + e.Level % 3 * 10,
 				RowSizing = RowSizing.PerItem(10),
 				Source = new InMemoryRowSource<Entry>(rows)

@@ -14,6 +14,37 @@ namespace Myra.Graphics2D.UI.Virtualization
 	/// rather than only the first.
 	/// </para>
 	/// </summary>
+	/// <summary>One column's optional width bounds, in pixels.</summary>
+	internal readonly struct ColumnBounds
+	{
+		private readonly int? _min;
+		private readonly int? _max;
+
+		public ColumnBounds(int? min, int? max)
+		{
+			_min = min;
+			_max = max;
+		}
+
+		/// <summary>Confines a resolved width to these bounds.</summary>
+		/// <param name="width">Width to confine.</param>
+		/// <returns>The confined width, never negative.</returns>
+		public int Clamp(int width)
+		{
+			if (_max != null && width > _max.Value)
+			{
+				width = _max.Value;
+			}
+
+			if (_min != null && width < _min.Value)
+			{
+				width = _min.Value;
+			}
+
+			return width < 0 ? 0 : width;
+		}
+	}
+
 	internal static class ColumnWidths
 	{
 		/// <summary>Resolves widths into a caller-owned array.</summary>
@@ -29,7 +60,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <exception cref="ArgumentException"><paramref name="widths"/> or <paramref name="autoWidths"/>
 		/// is shorter than <paramref name="sizings"/>.</exception>
 		public static int Resolve(IReadOnlyList<ColumnSizing> sizings, IReadOnlyList<int> autoWidths,
-			int availableWidth, int[] widths)
+			int availableWidth, int[] widths, IReadOnlyList<ColumnBounds>? bounds = null)
 		{
 			if (sizings == null)
 			{
@@ -69,6 +100,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 			var total = 0;
 			for (var i = 0; i < sizings.Count; i++)
 			{
+				if (bounds != null && i < bounds.Count)
+				{
+					widths[i] = bounds[i].Clamp(widths[i]);
+				}
+
 				total += widths[i];
 			}
 

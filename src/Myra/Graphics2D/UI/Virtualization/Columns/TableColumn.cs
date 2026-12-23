@@ -17,15 +17,36 @@ namespace Myra.Graphics2D.UI.Virtualization
 	/// <typeparam name="T">Row type the column reads.</typeparam>
 	public abstract class TableColumn<T>
 	{
+		/// <summary>
+		/// Stand-in text for a row whose data has not arrived. Visibly provisional on purpose - an empty
+		/// cell is indistinguishable from a row that genuinely holds nothing.
+		/// </summary>
+		public const string PlaceholderText = "\u2013";
+
 		private string _header;
 		private ColumnSizing _sizing;
+		private int? _minWidth;
+		private int? _maxWidth;
+		private HorizontalAlignment _headerAlignment = HorizontalAlignment.Left;
+
+		/// <summary>
+		/// Raised when anything the table lays out from changes. The table re-reads these every layout
+		/// pass, so this only has to schedule one - without it, assigning a width mode does nothing until
+		/// something else happens to trigger a pass.
+		/// </summary>
+		internal event Action? Changed;
 
 		/// <summary>Text shown in the header row.</summary>
 		/// <exception cref="ArgumentNullException">The value is null.</exception>
 		public string Header
 		{
 			get => _header;
-			set => _header = value ?? throw new ArgumentNullException(nameof(value));
+
+			set
+			{
+				_header = value ?? throw new ArgumentNullException(nameof(value));
+				Changed?.Invoke();
+			}
 		}
 
 		/// <summary>
@@ -34,11 +55,59 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		public string? RemoteKey { get; set; }
 
+		/// <summary>
+		/// How this column's header caption sits within its width. The sort marker travels with the
+		/// caption rather than pinning to an edge, so the pair moves together.
+		/// </summary>
+		public HorizontalAlignment HeaderAlignment
+		{
+			get => _headerAlignment;
+
+			set
+			{
+				_headerAlignment = value;
+				Changed?.Invoke();
+			}
+		}
+
+		/// <summary>
+		/// Smallest width this column may resolve to, or null for the table's own minimum. Pixels only:
+		/// a relative bound on a share that is itself derived from the leftover space has no fixed point
+		/// to be relative to.
+		/// </summary>
+		public int? MinWidth
+		{
+			get => _minWidth;
+
+			set
+			{
+				_minWidth = value;
+				Changed?.Invoke();
+			}
+		}
+
+		/// <summary>Largest width this column may resolve to, or null for unbounded.</summary>
+		public int? MaxWidth
+		{
+			get => _maxWidth;
+
+			set
+			{
+				_maxWidth = value;
+				Changed?.Invoke();
+			}
+		}
+
 		/// <summary>Width mode. Assigning null restores <see cref="ColumnSizing.Auto()"/>.</summary>
 		public ColumnSizing Sizing
 		{
 			get => _sizing;
-			set => _sizing = value ?? ColumnSizing.Auto();
+
+			set
+			{
+				_sizing = value ?? ColumnSizing.Auto();
+				Changed?.Invoke();
+			}
 		}
 
 		/// <summary>Creates a column.</summary>

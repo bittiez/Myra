@@ -41,7 +41,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 			new ReadOnlyCheckCell
 			{
 				HorizontalAlignment = HorizontalAlignment.Center,
-				VerticalAlignment = VerticalAlignment.Center
+				VerticalAlignment = VerticalAlignment.Center,
+				ClipToBounds = true
 			};
 
 		/// <inheritdoc />
