@@ -108,6 +108,10 @@ namespace Myra.Tests.Virtualization
 			}
 		}
 
+		/// <summary>
+		/// A whole click: press and release without moving. The release matters - a header press is only
+		/// known to be a click, rather than the start of a column drag, once the button comes back up.
+		/// </summary>
 		private void Click(Desktop desktop, Point position, bool right = false)
 		{
 			_mouse.IsLeftButtonDown = false;
@@ -124,6 +128,10 @@ namespace Myra.Tests.Virtualization
 				_mouse.IsLeftButtonDown = true;
 			}
 
+			desktop.Render();
+
+			_mouse.IsLeftButtonDown = false;
+			_mouse.IsRightButtonDown = false;
 			desktop.Render();
 		}
 

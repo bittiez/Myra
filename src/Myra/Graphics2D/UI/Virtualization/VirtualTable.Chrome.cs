@@ -525,26 +525,36 @@ namespace Myra.Graphics2D.UI.Virtualization
 			return _headerHeight;
 		}
 
-		/// <summary>Cycles the sort on the column under a header click.</summary>
+		/// <summary>
+		/// Whether a press landed on the header, which owns it whether or not anything comes of it.
+		/// </summary>
 		/// <param name="localPoint">Touch position in the table's coordinates.</param>
 		/// <returns>True when the header consumed the touch.</returns>
-		private bool HandleHeaderTouch(Point localPoint)
+		/// <remarks>
+		/// The sort itself runs on release, from <see cref="EndColumnReorder"/>: a press on a header is
+		/// only a click once it is known not to have been the start of a drag.
+		/// </remarks>
+		private bool HandleHeaderTouch(Point localPoint) =>
+			_headerHost.Visible && localPoint.Y < _headerHeight;
+
+		/// <summary>
+		/// Cycles the sort on a header column, if it can be ordered at all.
+		/// </summary>
+		/// <param name="index">Effective column index.</param>
+		private void SortByHeaderColumn(int index)
 		{
-			if (!_headerHost.Visible || !SortOnHeaderClick || localPoint.Y >= _headerHeight)
+			if (!SortOnHeaderClick || index < 0 || index >= EffectiveColumnCount)
 			{
-				return false;
+				return;
 			}
 
-			var column = ColumnAt(localPoint.X);
-			if (column == null || column.CreateComparer(false) == null)
+			var column = EffectiveColumn(index);
+			if (column.CreateComparer(false) == null)
 			{
-				// Nothing to order by, so the click is still the header's but changes nothing.
-				return true;
+				return;
 			}
 
 			CycleSort(column);
-
-			return true;
 		}
 
 		/// <summary>Column under an x position, accounting for the horizontal scroll.</summary>

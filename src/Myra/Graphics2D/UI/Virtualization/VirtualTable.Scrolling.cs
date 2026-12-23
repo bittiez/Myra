@@ -213,6 +213,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			if (args.Button == TouchButton.Left && HandleHeaderTouch(localPoint))
 			{
+				ArmColumnReorder(localPoint, touchPosition.Value);
+
 				return;
 			}
 
@@ -273,6 +275,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			// One handler pair serves both drag machines. Two subscriptions would mean two chances to miss
 			// an unsubscribe, and a missed one leaks the whole table through Desktop's event.
 			UpdateColumnResize();
+			UpdateColumnReorder();
 
 			if (_dragStart == null || Desktop?.TouchPosition == null)
 			{
@@ -346,6 +349,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_dragStart = null;
 			_pageDirection = 0;
 			EndColumnResize();
+			EndColumnReorder();
 		}
 
 		/// <summary>Pages once and arms the repeat, the way a browser's scrollbar track behaves.</summary>

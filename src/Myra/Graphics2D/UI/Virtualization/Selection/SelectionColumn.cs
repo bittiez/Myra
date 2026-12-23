@@ -17,7 +17,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 	internal sealed class SelectionColumn<T> : TableColumn<T>
 	{
 		/// <summary>Width that fits the skin's check art with room to click either side.</summary>
-		private const int DefaultWidthPx = 28;
+		private const int DefaultWidthPx = 33;
 
 		public SelectionColumn()
 			: base(string.Empty, ColumnSizing.Pixels(DefaultWidthPx), null)

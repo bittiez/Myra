@@ -24,6 +24,8 @@
     <Compile Include="SearchableComboBoxTests.cs" />
     <Compile Include="SearchStrategyTests.cs" />
     <Compile Include="Virtualization\VirtualTableSelectionColumnTests.cs" />
+    <Compile Include="Virtualization\VirtualTableReorderTests.cs" />
+    <Compile Include="Virtualization\VirtualTableGridLinesTests.cs" />
     <Compile Include="Virtualization\ExtentMapTests.cs" />
     <Compile Include="Virtualization\FakeTableSource.cs" />
     <Compile Include="Virtualization\AsyncRowSourceTests.cs" />

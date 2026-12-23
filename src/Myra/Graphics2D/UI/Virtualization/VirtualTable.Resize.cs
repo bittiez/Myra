@@ -43,15 +43,22 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			base.OnMouseMoved();
 
-			if (!ResizableColumns)
+			if (!ResizableColumns && !_reorderActive)
 			{
 				return;
 			}
 
-			var over = _resizingColumn != null || IsOverResizeHandle();
+			// Resize wins over reorder: the handle is the narrow strip inside the header cell a drag would
+			// otherwise start from, so whichever the cursor reports is what the next press will do.
+			if (_resizingColumn != null || IsOverResizeHandle())
+			{
+				MyraEnvironment.MouseCursorType = MouseCursorType.SizeWE;
 
-			MyraEnvironment.MouseCursorType = over
-				? MouseCursorType.SizeWE
+				return;
+			}
+
+			MyraEnvironment.MouseCursorType = _reorderActive
+				? MouseCursorType.SizeAll
 				: MouseCursor ?? MyraEnvironment.DefaultMouseCursorType;
 		}
 

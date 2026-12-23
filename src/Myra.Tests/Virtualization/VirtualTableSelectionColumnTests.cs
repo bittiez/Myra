@@ -292,7 +292,10 @@ namespace Myra.Tests.Virtualization
 			Assert.AreEqual(string.Format(table.SelectionCountFormat, 1), HeaderCheck(table).Tooltip);
 		}
 
-		/// <summary>Releases, then presses over a point, so TouchDown actually transitions.</summary>
+		/// <summary>
+		/// A whole click: press and release without moving. The release matters for header cells - a press
+		/// there is only known to be a click once the button comes back up.
+		/// </summary>
 		private void Click(Desktop desktop, VirtualTable<Entry> table, int x, int y)
 		{
 			_mouse.IsLeftButtonDown = false;
@@ -300,6 +303,9 @@ namespace Myra.Tests.Virtualization
 
 			_mouse.Position = new Point(x, y);
 			_mouse.IsLeftButtonDown = true;
+			desktop.Render();
+
+			_mouse.IsLeftButtonDown = false;
 			desktop.Render();
 		}
 
@@ -381,13 +387,14 @@ namespace Myra.Tests.Virtualization
 		{
 			var table = MakeTable(out var desktop);
 			var before = Header(table).GetCellForTest(2).ContainerBounds.Width;
+			var selectionWidth = Header(table).GetCellForTest(0).ContainerBounds.Width;
 			var boundary = Header(table).GetCellForTest(2).ToGlobal(Point.Zero);
 			var height = Header(table).ContainerBounds.Height;
 
 			DragBy(desktop, new Point(boundary.X + before, height / 2), 30);
 
 			Assert.AreEqual(before + 30, Header(table).GetCellForTest(2).ContainerBounds.Width);
-			Assert.AreEqual(28, Header(table).GetCellForTest(0).ContainerBounds.Width,
+			Assert.AreEqual(selectionWidth, Header(table).GetCellForTest(0).ContainerBounds.Width,
 				"the selection column must not have been the one resized");
 		}
 

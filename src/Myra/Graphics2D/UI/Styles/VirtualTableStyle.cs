@@ -21,6 +21,15 @@ namespace Myra.Graphics2D.UI.Styles
 		/// </summary>
 		public CheckButtonStyle SelectionCheckStyle { get; set; }
 
+		/// <summary>Brush for the line marking where a dragged column would land.</summary>
+		public IBrush DropIndicatorBrush { get; set; }
+
+		/// <summary>Brush laid over the column a drag has hold of.</summary>
+		public IBrush DraggedColumnBrush { get; set; }
+
+		/// <summary>Lines drawn between rows, between columns and under the header.</summary>
+		public Virtualization.TableGridLines GridLines { get; set; }
+
 		/// <summary>
 		/// Gets or sets the brush painted behind the header row.
 		/// </summary>
@@ -95,6 +104,14 @@ namespace Myra.Graphics2D.UI.Styles
 			DefaultRowHeight = style.DefaultRowHeight;
 			SelectionCheckStyle =
 				style.SelectionCheckStyle == null ? null : new CheckButtonStyle(style.SelectionCheckStyle);
+			DropIndicatorBrush = style.DropIndicatorBrush;
+			DraggedColumnBrush = style.DraggedColumnBrush;
+
+			if (style.GridLines != null)
+			{
+				GridLines = new Virtualization.TableGridLines();
+				GridLines.CopyFrom(style.GridLines);
+			}
 		}
 
 		/// <summary>

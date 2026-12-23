@@ -535,6 +535,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 			base.InternalRender(context);
 
 			_scrollBars.Render(context);
+			RenderGridLines(context);
+			RenderReorderFeedback(context);
 		}
 
 		/// <inheritdoc />
@@ -584,6 +586,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			_headerStyle = tableStyle.HeaderStyle;
 			_selectionCheckStyle = tableStyle.SelectionCheckStyle;
+			DropIndicatorBrush = tableStyle.DropIndicatorBrush;
+			DraggedColumnBrush = tableStyle.DraggedColumnBrush;
+			GridLines.CopyFrom(tableStyle.GridLines);
 
 			// The style carries the header font, and the reserve is a glyph width in that font.
 			_markerReserve = -1;
