@@ -173,17 +173,42 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="target">Insertion boundary in effective slots, 0 through the column count.</param>
 		private void MoveColumn(int from, int target)
 		{
-			// The boundary is where the column would sit once lifted out, so a drop to its right names a
-			// slot one past where it lands.
-			var to = target > from ? target - 1 : target;
+			var to = ResolveDropIndex(from, target);
 
-			if (to == from || to < FirstMovableColumn || to >= EffectiveColumnCount)
+			if (to < 0)
 			{
 				return;
 			}
 
 			Columns.Move(from - FirstMovableColumn, to - FirstMovableColumn);
 		}
+
+		/// <summary>
+		/// Where a drop would land a column, or -1 when releasing there would change nothing.
+		/// </summary>
+		/// <param name="from">Effective index of the column being moved.</param>
+		/// <param name="target">Insertion boundary in effective slots.</param>
+		/// <returns>The destination index, or -1 for a drop that is no move.</returns>
+		/// <remarks>
+		/// Shared with the cursor, so what the pointer promises and what the release does cannot drift
+		/// apart. The boundary is measured with the column still in place, so a drop to its right names a
+		/// slot one past where it lands.
+		/// </remarks>
+		private int ResolveDropIndex(int from, int target)
+		{
+			if (target < 0)
+			{
+				return -1;
+			}
+
+			var to = target > from ? target - 1 : target;
+
+			return to == from || to < FirstMovableColumn || to >= EffectiveColumnCount ? -1 : to;
+		}
+
+		/// <summary>Whether releasing the drag right now would leave the order exactly as it is.</summary>
+		private bool IsDropRejected =>
+			_reorderActive && _reorderColumn != null && ResolveDropIndex(_reorderColumn.Value, _reorderTarget) < 0;
 
 		/// <summary>First effective slot a column may be dragged from or dropped on.</summary>
 		private int FirstMovableColumn => _selectionColumn != null ? 1 : 0;

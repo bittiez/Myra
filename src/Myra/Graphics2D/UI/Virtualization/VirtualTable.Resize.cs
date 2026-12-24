@@ -43,23 +43,56 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			base.OnMouseMoved();
 
-			if (!ResizableColumns && !_reorderActive)
+			MyraEnvironment.MouseCursorType = CurrentCursor();
+		}
+
+		/// <summary>
+		/// The cursor for whatever the pointer is over or doing.
+		/// </summary>
+		/// <returns>The cursor type.</returns>
+		/// <remarks>
+		/// Ordered by what the next press or release will actually do, most committed first. A resize
+		/// handle beats a reorder grab because the handle is the narrow strip inside the header cell a
+		/// drag would otherwise start from, so the cursor has to name whichever of the two a press there
+		/// would begin.
+		/// </remarks>
+		private MouseCursorType CurrentCursor()
+		{
+			if (ResizableColumns && (_resizingColumn != null || IsOverResizeHandle()))
 			{
-				return;
+				return MouseCursorType.SizeWE;
 			}
 
-			// Resize wins over reorder: the handle is the narrow strip inside the header cell a drag would
-			// otherwise start from, so whichever the cursor reports is what the next press will do.
-			if (_resizingColumn != null || IsOverResizeHandle())
+			if (_reorderActive)
 			{
-				MyraEnvironment.MouseCursorType = MouseCursorType.SizeWE;
-
-				return;
+				// A drop that would leave the order unchanged is worth saying so before the release, since
+				// nothing else about the drag distinguishes it.
+				return IsDropRejected ? MouseCursorType.No : MouseCursorType.SizeAll;
 			}
 
-			MyraEnvironment.MouseCursorType = _reorderActive
-				? MouseCursorType.SizeAll
-				: MouseCursor ?? MyraEnvironment.DefaultMouseCursorType;
+			if (IsBusy)
+			{
+				return MouseCursorType.Wait;
+			}
+
+			return IsOverSortableHeader() ? MouseCursorType.Hand : MouseCursor ?? MyraEnvironment.DefaultMouseCursorType;
+		}
+
+		/// <summary>Whether the pointer is over a header cell a click would reorder the rows by.</summary>
+		/// <returns>True when clicking there would sort.</returns>
+		private bool IsOverSortableHeader()
+		{
+			var localPosition = LocalMousePosition;
+
+			if (!SortOnHeaderClick || !_headerHost.Visible || localPosition == null
+				|| localPosition.Value.Y >= _headerHeight)
+			{
+				return false;
+			}
+
+			var column = ColumnAt(localPosition.Value.X);
+
+			return column != null && column.CreateComparer(false) != null;
 		}
 
 		/// <inheritdoc />
@@ -67,7 +100,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			base.OnMouseLeft();
 
-			if (ResizableColumns && _resizingColumn == null)
+			if (_resizingColumn == null && !_reorderActive)
 			{
 				MyraEnvironment.MouseCursorType = MouseCursor ?? MyraEnvironment.DefaultMouseCursorType;
 			}
