@@ -389,6 +389,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 			HorizontalAlignment = HorizontalAlignment.Stretch;
 			VerticalAlignment = VerticalAlignment.Stretch;
 
+			// Matches KeyboardNavigation's default; the property keeps the two in step after that.
+			AcceptsKeyboardFocus = true;
+
 			Children.Add(_headerHost);
 			Children.Add(_viewport);
 
@@ -588,6 +591,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_selectionCheckStyle = tableStyle.SelectionCheckStyle;
 			DropIndicatorBrush = tableStyle.DropIndicatorBrush;
 			DraggedColumnBrush = tableStyle.DraggedColumnBrush;
+			FocusedRowBorder = tableStyle.FocusedRowBorder;
 			GridLines.CopyFrom(tableStyle.GridLines);
 
 			// The style carries the header font, and the reserve is a glyph width in that font.

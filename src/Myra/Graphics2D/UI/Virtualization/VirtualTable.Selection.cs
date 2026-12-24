@@ -324,6 +324,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return false;
 			}
 
+			_focusedRow = index;
 			SetSelectedRange(index, index, !IsSelected(index));
 			_rangeAnchor = index;
 			CaptureRangeBase();
@@ -365,6 +366,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				return;
 			}
+
+			// The keyboard carries on from where the mouse left off. Without this the cursor stays at -1
+			// and the first arrow press jumps to row 0 instead of moving from the clicked row.
+			_focusedRow = index;
 
 			var multi = TableSelectionMode == TableSelectionMode.Multi;
 

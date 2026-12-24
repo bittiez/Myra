@@ -35,8 +35,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 			// Held against the version rather than as a one-shot, so an unrelated drain cannot clear it.
 			_suppressAnchorForVersion = QueryVersion;
 
-			// Every recorded index refers to the old ordering, so the rule cannot survive a reorder.
+			// Every recorded index refers to the old ordering, so neither the selection rule nor the
+			// keyboard cursor can survive a reorder.
 			ResetSelection();
+			ResetCursor();
 
 			InvalidateMeasure();
 		}

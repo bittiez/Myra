@@ -109,6 +109,62 @@ namespace Myra.Graphics2D.UI.Virtualization
 			SetScrollOffset(map.OffsetOf(index));
 		}
 
+		/// <summary>
+		/// Scrolls the least distance that brings a row fully into view, and nothing at all when it is
+		/// already there.
+		/// </summary>
+		/// <param name="index">Row to bring into view.</param>
+		/// <remarks>
+		/// Distinct from <see cref="ScrollToIndex"/>, which always parks the row at the top. That is what a
+		/// jump wants and the wrong thing for a cursor: walking down with the arrow keys would re-align the
+		/// view on every press instead of moving one row at a time.
+		/// </remarks>
+		public void ScrollIntoView(int index)
+		{
+			var map = _virtualizer.ExtentMap;
+			if (map == null || map.Count == 0 || _viewportBounds.Height <= 0)
+			{
+				return;
+			}
+
+			index = Math.Clamp(index, 0, map.Count - 1);
+
+			var top = map.OffsetOf(index);
+			var bottom = map.OffsetOf(index + 1);
+
+			if (top < _scrollOffset)
+			{
+				SetScrollOffset(top);
+
+				return;
+			}
+
+			if (bottom > _scrollOffset + _viewportBounds.Height)
+			{
+				SetScrollOffset(bottom - _viewportBounds.Height);
+			}
+		}
+
+		/// <summary>
+		/// How many rows a page step covers: what the viewport currently shows, at least one.
+		/// </summary>
+		/// <returns>The row count.</returns>
+		internal int PageRowCount()
+		{
+			var map = _virtualizer.ExtentMap;
+			if (map == null || map.Count == 0 || _viewportBounds.Height <= 0)
+			{
+				return 1;
+			}
+
+			// Read off the map rather than divided out of a row height, so a table of uneven rows pages by
+			// what is actually on screen.
+			var first = map.IndexAt(_scrollOffset);
+			var last = map.IndexAt(Math.Max(_scrollOffset, _scrollOffset + _viewportBounds.Height - 1));
+
+			return Math.Max(1, last - first);
+		}
+
 		/// <summary>Scrolls to the row a key names, if the source can place it.</summary>
 		/// <param name="key">Key to look up.</param>
 		/// <returns>False when the source cannot place the key, which is a normal answer for a row that

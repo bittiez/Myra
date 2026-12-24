@@ -27,6 +27,9 @@ namespace Myra.Graphics2D.UI.Styles
 		/// <summary>Brush laid over the column a drag has hold of.</summary>
 		public IBrush DraggedColumnBrush { get; set; }
 
+		/// <summary>Outline drawn around the keyboard cursor's row.</summary>
+		public IBrush FocusedRowBorder { get; set; }
+
 		/// <summary>Lines drawn between rows, between columns and under the header.</summary>
 		public Virtualization.TableGridLines GridLines { get; set; }
 
@@ -106,6 +109,7 @@ namespace Myra.Graphics2D.UI.Styles
 				style.SelectionCheckStyle == null ? null : new CheckButtonStyle(style.SelectionCheckStyle);
 			DropIndicatorBrush = style.DropIndicatorBrush;
 			DraggedColumnBrush = style.DraggedColumnBrush;
+			FocusedRowBorder = style.FocusedRowBorder;
 
 			if (style.GridLines != null)
 			{

@@ -330,6 +330,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private void ApplyRowVisualState(VirtualTableRow row, int index)
 		{
 			RefreshRowCheck(row, index);
+			RefreshRowCursor(row, index);
 
 			if (IsSelected(index))
 			{
