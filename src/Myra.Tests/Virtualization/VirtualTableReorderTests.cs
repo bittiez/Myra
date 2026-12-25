@@ -52,7 +52,7 @@ namespace Myra.Tests.Virtualization
 			{
 				RowSizing = RowSizing.Pixels(RowHeight),
 				Overscan = 0,
-				ShowSelectionColumn = withSelection,
+				RowSelection = { ShowColumn = withSelection },
 				Source = new InMemoryRowSource<Entry>(MakeRows(20))
 			};
 
@@ -97,7 +97,7 @@ namespace Myra.Tests.Virtualization
 			var found = new List<VirtualTableHeaderRow>();
 			Gather(table, found);
 
-			var slot = table.ShowSelectionColumn ? 1 : 0;
+			var slot = table.RowSelection.ShowColumn ? 1 : 0;
 			foreach (var column in table.Columns)
 			{
 				if (column.Header == header)
@@ -408,7 +408,7 @@ namespace Myra.Tests.Virtualization
 			Drag(desktop, 10, HeaderCentre(table, "C"));
 
 			Assert.AreEqual("ABC", Order(table));
-			Assert.IsTrue(table.ShowSelectionColumn);
+			Assert.IsTrue(table.RowSelection.ShowColumn);
 		}
 
 		/// <summary>Nor can a column be dropped in front of it.</summary>

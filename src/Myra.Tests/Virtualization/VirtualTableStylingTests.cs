@@ -527,7 +527,7 @@ namespace Myra.Tests.Virtualization
 		public void TheSelectionColumnsHeaderFollowsItsChecks()
 		{
 			var table = MakeTable(out var desktop);
-			table.ShowSelectionColumn = true;
+			table.RowSelection.ShowColumn = true;
 			desktop.Render();
 			desktop.Render();
 
@@ -671,6 +671,115 @@ namespace Myra.Tests.Virtualization
 			Gather(table, found);
 
 			return found[0];
+		}
+
+		/// <summary>
+		/// The focus outline reserves its space on every row, not only the one wearing it.
+		/// </summary>
+		/// <remarks>
+		/// A row is laid out inside its own border, so an outline only the cursor row carried would shift
+		/// that row's cells and leave the columns misaligned against every other row - and would reflow on
+		/// every arrow press.
+		/// </remarks>
+		[Test]
+		public void TheFocusOutlineCostsEveryRowTheSameSpace()
+		{
+			var table = MakeTable(out var desktop);
+			table.RowStyle.FocusOutline = new BorderStyle(new SolidBrush(Color.Lime), new Thickness(2));
+			table.FocusedRowIndex = 0;
+			desktop.Render();
+			desktop.Render();
+
+			var focused = FirstRow(table);
+			var other = SecondRow(table);
+
+			Assert.AreEqual(new Thickness(2), focused.BorderThickness);
+			Assert.AreEqual(new Thickness(2), other.BorderThickness, "an unfocused row reserves it too");
+
+			Assert.IsNotNull(focused.Border, "the cursor row is the one that paints it");
+			Assert.IsNull(other.Border);
+
+			Assert.AreEqual(
+				focused.GetCell(0).ContainerBounds.Width,
+				other.GetCell(0).ContainerBounds.Width,
+				"the columns stopped lining up between rows");
+		}
+
+		/// <summary>No outline configured, no space taken.</summary>
+		[Test]
+		public void NoOutlineCostsNothing()
+		{
+			var table = MakeTable(out var desktop);
+			table.FocusedRowIndex = 0;
+			desktop.Render();
+			desktop.Render();
+
+			Assert.AreEqual(default(Thickness), FirstRow(table).BorderThickness);
+		}
+
+		/// <summary>
+		/// A style change that rebuilds the cells must re-measure the auto widths it threw away.
+		/// </summary>
+		/// <remarks>
+		/// The arrays are reallocated whenever the cells are dirty, which zeroes every auto width. A
+		/// caller that dirtied the cells without asking for a re-sample collapsed every auto column to
+		/// the minimum width.
+		/// </remarks>
+		[Test]
+		public void AStyleChangeDoesNotCollapseAutoColumns()
+		{
+			var table = MakeTable(out var desktop);
+			table.Columns.Add(TableColumn.Text<Entry>("A longer caption", _ => "x", ColumnSizing.Auto()));
+			desktop.Render();
+			desktop.Render();
+
+			var before = Header(table).GetCellForTest(2).ContainerBounds.Width;
+			Assert.Greater(before, table.MinColumnWidth, "the column did not auto-size to begin with");
+
+			table.HeaderStyle.Margin = new Thickness(0, 0, 0, 6);
+			desktop.Render();
+			desktop.Render();
+
+			Assert.AreEqual(before, Header(table).GetCellForTest(2).ContainerBounds.Width,
+				"the auto width was thrown away and never measured again");
+		}
+
+		/// <summary>
+		/// An automatic row height allows for the border every row carries.
+		/// </summary>
+		/// <remarks>
+		/// The sampler measures a stand-in row. One without the border measured short, and every real row
+		/// then squeezed its content into a box two pixels smaller than it had asked for.
+		/// </remarks>
+		[Test]
+		public void AnAutoRowHeightAllowsForTheRowsBorder()
+		{
+			var table = new VirtualTable<Entry>
+			{
+				Overscan = 0,
+				Source = new InMemoryRowSource<Entry>(MakeRows(50))
+			};
+			table.Columns.Add(TableColumn.Text<Entry>("A", e => e.Name, ColumnSizing.Fill()));
+
+			var root = new Panel { Width = TableWidth, Height = ViewportHeight };
+			root.Widgets.Add(table);
+
+			var desktop = new Desktop
+			{
+				BoundsFetcher = () => new Rectangle(0, 0, TableWidth, ViewportHeight),
+				Root = root
+			};
+			desktop.Render();
+			desktop.Render();
+
+			var bare = FirstRow(table).ContainerBounds.Height;
+
+			table.RowStyle.FocusOutline = new BorderStyle(new SolidBrush(Color.Lime), new Thickness(3));
+			desktop.Render();
+			desktop.Render();
+
+			Assert.AreEqual(bare + 6, FirstRow(table).ContainerBounds.Height,
+				"the rows did not grow to carry the outline they now reserve");
 		}
 
 		/// <summary>The pool row showing row 0.</summary>

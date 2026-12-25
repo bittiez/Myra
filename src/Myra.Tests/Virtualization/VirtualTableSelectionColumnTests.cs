@@ -53,11 +53,11 @@ namespace Myra.Tests.Virtualization
 			{
 				RowSizing = RowSizing.Pixels(RowHeight),
 				Overscan = 0,
-				TableSelectionMode = TableSelectionMode.Multi,
+				RowSelection = { Mode = TableSelectionMode.Multi },
 				Source = new InMemoryRowSource<Entry>(MakeRows(RowCount))
 			};
 
-			table.ShowSelectionColumn = true;
+			table.RowSelection.ShowColumn = true;
 			table.Columns.Add(TableColumn.Text<Entry>("Name", e => e.Name, ColumnSizing.Fill()));
 			table.Columns.Add(TableColumn.Number<Entry, int>("Level", e => e.Level, ColumnSizing.Pixels(60)));
 
@@ -198,7 +198,7 @@ namespace Myra.Tests.Virtualization
 		{
 			var table = MakeTable(out var desktop);
 
-			table.TableSelectionMode = TableSelectionMode.None;
+			table.RowSelection.Mode = TableSelectionMode.None;
 			desktop.Render();
 
 			Assert.IsFalse(HeaderCheck(table).Visible);
@@ -211,7 +211,7 @@ namespace Myra.Tests.Virtualization
 		{
 			var table = MakeTable(out var desktop);
 
-			table.TableSelectionMode = TableSelectionMode.Single;
+			table.RowSelection.Mode = TableSelectionMode.Single;
 			desktop.Render();
 
 			Assert.IsFalse(HeaderCheck(table).Visible);
@@ -230,7 +230,7 @@ namespace Myra.Tests.Virtualization
 			Assert.AreEqual(2, table.Columns.Count, "the selection column must not enter Columns");
 			Assert.AreEqual("Name", table.Columns[0].Header, "the consumer's first column is still theirs");
 
-			table.ShowSelectionColumn = false;
+			table.RowSelection.ShowColumn = false;
 			desktop.Render();
 
 			Assert.AreEqual(2, table.Columns.Count);
@@ -244,7 +244,7 @@ namespace Myra.Tests.Virtualization
 			var table = MakeTable(out var desktop);
 			var withColumn = Header(table).Children.Count;
 
-			table.ShowSelectionColumn = false;
+			table.RowSelection.ShowColumn = false;
 			desktop.Render();
 
 			Assert.AreEqual(withColumn - 1, Header(table).Children.Count);

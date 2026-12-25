@@ -53,7 +53,7 @@ namespace Myra.Tests.Virtualization
 				// Chrome has its own fixture; these are about rows.
 				ShowHeader = false,
 				RowSizing = RowSizing.Pixels(RowHeight),
-				TableSelectionMode = TableSelectionMode.Multi,
+				RowSelection = { Mode = TableSelectionMode.Multi },
 				Source = new InMemoryRowSource<Entry>(MakeRows(rowCount))
 			};
 			table.Columns.Add(TableColumn.Text<Entry>("Name", e => e.Name, ColumnSizing.Fill()));

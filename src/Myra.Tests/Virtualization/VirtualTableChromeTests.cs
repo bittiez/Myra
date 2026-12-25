@@ -51,7 +51,7 @@ namespace Myra.Tests.Virtualization
 			{
 				RowSizing = RowSizing.Pixels(RowHeight),
 				Overscan = 0,
-				TableSelectionMode = TableSelectionMode.Multi,
+				RowSelection = { Mode = TableSelectionMode.Multi },
 				Source = new InMemoryRowSource<Entry>(MakeRows(rowCount))
 			};
 
@@ -594,6 +594,145 @@ namespace Myra.Tests.Virtualization
 				"the caption kept spending room the padding had taken");
 		}
 
+		/// <summary>
+		/// The clicked row is named separately from the rows the menu acts on.
+		/// </summary>
+		/// <remarks>
+		/// Under <see cref="ContextMenuSelectionMode.UseSelection"/> a right-click inside a selection
+		/// keeps the whole of it, so a menu offering "copy this one" alongside "delete all five" needs to
+		/// tell the two apart.
+		/// </remarks>
+		[Test]
+		public void TheClickedRowIsNamedApartFromTheSelection()
+		{
+			var table = MakeTable(out var desktop);
+			TableContextMenuContext<Entry> captured = default;
+
+			table.RowSelection.Mode = TableSelectionMode.Multi;
+			table.SelectRange(1, 3);
+
+			table.ContextMenu.Factory = context =>
+			{
+				captured = context;
+
+				return new Panel();
+			};
+
+			Click(desktop, RowPoint(table, 2), right: true);
+
+			Assert.AreEqual(3, captured.Rows.Count, "the selection survived the click");
+			Assert.AreEqual(2, captured.Target.Index, "and the clicked row is still identifiable");
+		}
+
+		/// <summary>The menu knows which column was clicked, and where.</summary>
+		[Test]
+		public void TheMenuKnowsItsColumnAndPosition()
+		{
+			var table = MakeTable(out var desktop);
+			TableContextMenuContext<Entry> captured = default;
+
+			table.ContextMenu.Factory = context =>
+			{
+				captured = context;
+
+				return new Panel();
+			};
+
+			var point = RowPoint(table, 2);
+			point.X = 150;
+			Click(desktop, point, right: true);
+
+			Assert.AreSame(table.Columns[1], captured.Column, "150px lands in the second column");
+			Assert.AreEqual(point, captured.ClickPositionGlobal);
+			Assert.AreEqual(point.X, captured.ClickPositionLocal.X, "the table sits at the desktop origin here");
+		}
+
+		/// <summary>The offset shifts the menu from the pointer.</summary>
+		[Test]
+		public void TheMenuOpensAtTheOffsetFromTheClick()
+		{
+			var table = MakeTable(out var desktop);
+			table.ContextMenu.Factory = _ => new Panel { Width = 40, Height = 40 };
+
+			Click(desktop, RowPoint(table, 2), right: true);
+			var plain = desktop.ContextMenu.Left;
+
+			table.ContextMenu.Offset = new Point(7, 0);
+			Click(desktop, RowPoint(table, 2), right: true);
+
+			Assert.AreEqual(plain + 7, desktop.ContextMenu.Left);
+		}
+
+		/// <summary>
+		/// Acting on the menu and closing it leaves the table as it was.
+		/// </summary>
+		[Test]
+		public void ClosingTheMenuFromInsideItLeavesTheTableWorking()
+		{
+			var table = MakeTable(out var desktop);
+			Button item = null;
+
+			table.ContextMenu.Factory = _ =>
+			{
+				var panel = new VerticalStackPanel();
+
+				item = new Button { Content = new Label { Text = "Report" } };
+				item.Click += (_, _) =>
+				{
+					// What a host does from a menu item: read the table and repaint its own chrome before
+					// closing. RowCount pushes a query at the source, from outside the arrange pass.
+					var seen = table.RowCount;
+					((Label)item.Content).Text = "Reported " + seen;
+
+					desktop.HideContextMenu();
+				};
+				panel.Widgets.Add(item);
+
+				return panel;
+			};
+
+			var widths = new[] { ColumnWidth(table, 0), ColumnWidth(table, 1), ColumnWidth(table, 2) };
+
+			Click(desktop, RowPoint(table, 2), right: true);
+			Assert.IsNotNull(desktop.ContextMenu, "the menu never opened");
+
+			Click(desktop, item.ToGlobal(new Point(4, 4)));
+			Assert.IsNull(desktop.ContextMenu, "the menu never closed");
+
+			desktop.Render();
+
+			CollectionAssert.AreEqual(
+				widths,
+				new[] { ColumnWidth(table, 0), ColumnWidth(table, 1), ColumnWidth(table, 2) },
+				"the column widths moved");
+
+			Click(desktop, RowPoint(table, 3), right: true);
+			Assert.IsNotNull(desktop.ContextMenu, "a later right-click no longer opens a menu");
+		}
+
+		/// <summary>
+		/// A right-click moves the cursor as a left-click does.
+		/// </summary>
+		/// <remarks>
+		/// Without it the focus outline stays on whatever was clicked before while the highlight moves to
+		/// the right-clicked row - most visible under <see cref="ContextMenuSelectionMode.CollapseToRow"/>,
+		/// where the selection collapses and the outline does not follow.
+		/// </remarks>
+		[Test]
+		public void ARightClickMovesTheCursorToo()
+		{
+			var table = MakeTable(out var desktop);
+			table.ContextMenu.SelectionMode = ContextMenuSelectionMode.CollapseToRow;
+			table.ContextMenu.Factory = _ => new Panel();
+
+			Click(desktop, RowPoint(table, 1));
+			Assert.AreEqual(1, table.FocusedRowIndex);
+
+			Click(desktop, RowPoint(table, 4), right: true);
+
+			Assert.AreEqual(4, table.FocusedRowIndex, "the cursor was left behind on the old row");
+		}
+
 		[Test]
 		public void HeaderCellsClipToTheirColumn()
 		{
@@ -744,9 +883,9 @@ namespace Myra.Tests.Virtualization
 		{
 			var table = MakeTable(out var desktop);
 			IReadOnlyList<SelectedRow<Entry>> captured = null;
-			table.ContextMenuFactory = rows =>
+			table.ContextMenu.Factory = context =>
 			{
-				captured = rows;
+				captured = context.Rows;
 
 				return new Panel();
 			};
@@ -767,9 +906,9 @@ namespace Myra.Tests.Virtualization
 			desktop.Render();
 
 			IReadOnlyList<SelectedRow<Entry>> captured = null;
-			table.ContextMenuFactory = rows =>
+			table.ContextMenu.Factory = context =>
 			{
-				captured = rows;
+				captured = context.Rows;
 
 				return new Panel();
 			};
@@ -787,9 +926,9 @@ namespace Myra.Tests.Virtualization
 			desktop.Render();
 
 			IReadOnlyList<SelectedRow<Entry>> captured = null;
-			table.ContextMenuFactory = rows =>
+			table.ContextMenu.Factory = context =>
 			{
-				captured = rows;
+				captured = context.Rows;
 
 				return new Panel();
 			};
@@ -804,14 +943,14 @@ namespace Myra.Tests.Virtualization
 		public void CollapseToRowAlwaysReducesToTheClickedRow()
 		{
 			var table = MakeTable(out var desktop);
-			table.ContextMenuSelection = ContextMenuSelectionMode.CollapseToRow;
+			table.ContextMenu.SelectionMode = ContextMenuSelectionMode.CollapseToRow;
 			table.SelectRange(1, 4);
 			desktop.Render();
 
 			IReadOnlyList<SelectedRow<Entry>> captured = null;
-			table.ContextMenuFactory = rows =>
+			table.ContextMenu.Factory = context =>
 			{
-				captured = rows;
+				captured = context.Rows;
 
 				return new Panel();
 			};
@@ -829,9 +968,9 @@ namespace Myra.Tests.Virtualization
 			// those slots show later.
 			var table = MakeTable(out var desktop);
 			IReadOnlyList<SelectedRow<Entry>> captured = null;
-			table.ContextMenuFactory = rows =>
+			table.ContextMenu.Factory = context =>
 			{
-				captured = rows;
+				captured = context.Rows;
 
 				return new Panel();
 			};
@@ -859,7 +998,7 @@ namespace Myra.Tests.Virtualization
 		public void ARightClickBelowTheLastRowOpensNothing()
 		{
 			var table = MakeTable(out var desktop, rowCount: 2);
-			table.ContextMenuFactory = _ => new Panel();
+			table.ContextMenu.Factory = _ => new Panel();
 
 			Click(desktop, RowPoint(table, 7), right: true);
 

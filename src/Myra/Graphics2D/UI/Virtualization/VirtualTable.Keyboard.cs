@@ -11,9 +11,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 	{
 		#region Private members
 
-		/// <summary>How long a gap between keystrokes starts a new type-ahead search.</summary>
-		private static readonly TimeSpan TypeAheadWindow = TimeSpan.FromSeconds(1);
-
 		private bool _keyboardNavigation = true;
 		private int _focusedRow = -1;
 		private string _typeAhead = string.Empty;
@@ -81,16 +78,32 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// cursor to the first row whose text starts with it. Null, the default, means no type-ahead.
 		/// </summary>
 		/// <remarks>
-		/// Setting it is what turns the feature on, and the text need not be anything a column displays:
 		/// <code>
 		/// table.TypeAheadAccessor = row =&gt; row.Name;           // find a row by what it is called
 		/// table.TypeAheadAccessor = row =&gt; row.SerialNumber;   // or by something not on screen
 		/// </code>
-		/// Off by default because a table that answers typing swallows every letter while it holds focus,
-		/// which is a thing to ask for rather than to inherit - a host with its own keyboard shortcuts
-		/// loses them for as long as the table is focused.
+		/// <list type="bullet">
+		/// <item>Matches a <b>prefix</b>, not a substring: "pot" finds "potion", never "teleport".</item>
+		/// <item>Compares with <see cref="StringComparison.CurrentCultureIgnoreCase"/>, so casing follows
+		/// the current locale - a Turkish one treats i and I as different letters.</item>
+		/// <item>Searches <b>resident rows only</b>. A row the source has not delivered has no text to
+		/// compare, and fetching a table to answer a keystroke is the one thing a virtualized table must
+		/// not do.</item>
+		/// <item>Off by default: a table that answers typing swallows every letter while it holds focus,
+		/// so a host with its own shortcuts loses them until focus leaves.</item>
+		/// </list>
 		/// </remarks>
 		public Func<T, string>? TypeAheadAccessor { get; set; }
+
+		/// <summary>
+		/// How long a gap between keystrokes abandons the search in progress and starts a new one.
+		/// </summary>
+		/// <remarks>
+		/// Too short and a deliberate typist searching for "potion" jumps to whatever starts with "o";
+		/// too long and an unrelated keystroke a moment later extends a search the user had forgotten
+		/// about.
+		/// </remarks>
+		public TimeSpan TypeAheadWindow { get; set; } = TimeSpan.FromSeconds(1);
 
 		#endregion
 
@@ -134,6 +147,14 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 				case Keys.Space:
 					ToggleFocusedRow();
+					break;
+
+				case Keys.Escape:
+					if (RowSelection.ClearOnEscape)
+					{
+						ClearSelection();
+					}
+
 					break;
 			}
 		}
@@ -200,14 +221,14 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_focusedRow = target;
 			ScrollIntoView(target);
 
-			if (selectionOnly || TableSelectionMode == TableSelectionMode.None)
+			if (selectionOnly || RowSelection.Mode == TableSelectionMode.None)
 			{
 				InvalidateArrange();
 
 				return;
 			}
 
-			if (extend && TableSelectionMode == TableSelectionMode.Multi && _rangeAnchor >= 0)
+			if (extend && RowSelection.Mode == TableSelectionMode.Multi && _rangeAnchor >= 0)
 			{
 				RestoreRangeBase();
 				SelectRange(_rangeAnchor, target);
@@ -225,7 +246,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Space: toggles the cursor's row where more than one row may be selected.</summary>
 		private void ToggleFocusedRow()
 		{
-			if (_focusedRow < 0 || TableSelectionMode != TableSelectionMode.Multi)
+			if (_focusedRow < 0 || RowSelection.Mode != TableSelectionMode.Multi)
 			{
 				return;
 			}
@@ -315,31 +336,15 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="index">Row index.</param>
 		private void RefreshRowCursor(VirtualTableRow row, int index)
 		{
-			if (!_keyboardNavigation || index != _focusedRow || RowStyle.FocusOutline is not { } outline)
-			{
-				ApplyRowBorder(row);
+			var outline = RowStyle.FocusOutline;
+			var border = RowStyle.Border;
+			var focused = _keyboardNavigation && index == _focusedRow && outline != null;
 
-				return;
-			}
-
-			row.Border = outline.Brush;
-			row.BorderThickness = outline.Thickness;
-		}
-
-		/// <summary>Puts a row back on the ordinary border, which the cursor's outline overrides.</summary>
-		/// <param name="row">The row being bound.</param>
-		private void ApplyRowBorder(VirtualTableRow row)
-		{
-			if (RowStyle.Border is { } border)
-			{
-				row.Border = border.Brush;
-				row.BorderThickness = border.Thickness;
-
-				return;
-			}
-
-			row.Border = null;
-			row.BorderThickness = default(Thickness);
+			// Reserved on every row, not just the one wearing it: a row is laid out inside its own border,
+			// so a border only the cursor row had would shift that row's cells and break the columns'
+			// alignment with every other row - and would reflow on every arrow press.
+			row.BorderThickness = (outline ?? border)?.Thickness ?? default(Thickness);
+			row.Border = focused ? outline!.Value.Brush : border?.Brush;
 		}
 
 		/// <summary>Puts the cursor nowhere and abandons any search in progress.</summary>

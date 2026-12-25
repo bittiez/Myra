@@ -63,7 +63,7 @@ namespace Myra.Tests.Virtualization
 				ShowHeader = false,
 				RowSizing = RowSizing.Pixels(RowHeight),
 				Overscan = 0,
-				TableSelectionMode = TableSelectionMode.Multi,
+				RowSelection = { Mode = TableSelectionMode.Multi },
 				Source = new InMemoryRowSource<Entry>(MakeRows(RowCount))
 			};
 
@@ -291,6 +291,23 @@ namespace Myra.Tests.Virtualization
 			table.OnChar('7');
 
 			Assert.AreEqual(7, table.FocusedRowIndex);
+		}
+
+		/// <summary>A gap longer than the window abandons the search rather than extending it.</summary>
+		[Test]
+		public void AGapLongerThanTheWindowStartsANewSearch()
+		{
+			var table = MakeTable(out _);
+			table.TypeAheadAccessor = entry => entry.Name;
+			table.TypeAheadWindow = TimeSpan.Zero;
+
+			table.OnChar('r');
+			var first = table.FocusedRowIndex;
+
+			// Every keystroke is now its own search, so a second 'r' walks rather than seeking "rr".
+			table.OnChar('r');
+
+			Assert.AreNotEqual(first, table.FocusedRowIndex);
 		}
 
 		[Test]

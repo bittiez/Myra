@@ -1,0 +1,97 @@
+#nullable enable
+
+using System;
+
+namespace Myra.Graphics2D.UI.Virtualization
+{
+	/// <summary>
+	/// How the table lets a user select rows. The selection itself is read off
+	/// <see cref="VirtualTable{T}.Selection"/>; this is only the policy.
+	/// </summary>
+	public sealed class TableRowSelection
+	{
+		#region Public events
+
+		/// <summary>Raised whenever any value here changes.</summary>
+		public event Action? Changed;
+
+		#endregion
+
+		#region Private members
+
+		private TableSelectionMode _mode = TableSelectionMode.Single;
+		private bool _showColumn;
+		private bool _clickDeselects;
+		private bool _clearOnEscape = true;
+
+		#endregion
+
+		#region Public accessors
+
+		/// <summary>How many rows the user may select.</summary>
+		public TableSelectionMode Mode
+		{
+			get => _mode;
+
+			set => Set(ref _mode, value);
+		}
+
+		/// <summary>
+		/// Whether the leading check box column is shown: one per row, and a tri-state select-all in its
+		/// header.
+		/// </summary>
+		/// <remarks>
+		/// The column is the table's, not <see cref="VirtualTable{T}.Columns"/>', so showing it shifts no
+		/// index a consumer holds. It is pinned leading and cannot be reordered.
+		/// </remarks>
+		public bool ShowColumn
+		{
+			get => _showColumn;
+
+			set => Set(ref _showColumn, value);
+		}
+
+		/// <summary>
+		/// Whether clicking the only selected row clears the selection.
+		/// </summary>
+		/// <remarks>
+		/// Off by default, which is the conventional behaviour: a plain click replaces the selection and
+		/// never empties it. On, it is the only way to deselect under
+		/// <see cref="TableSelectionMode.Single"/> without the check box column.
+		/// </remarks>
+		public bool ClickDeselects
+		{
+			get => _clickDeselects;
+
+			set => Set(ref _clickDeselects, value);
+		}
+
+		/// <summary>
+		/// Whether Escape clears the selection. Needs <see cref="VirtualTable{T}.KeyboardNavigation"/>,
+		/// which is what delivers the key.
+		/// </summary>
+		public bool ClearOnEscape
+		{
+			get => _clearOnEscape;
+
+			set => Set(ref _clearOnEscape, value);
+		}
+
+		#endregion
+
+		#region Private methods
+
+		private void Set<TValue>(ref TValue field, TValue value)
+		{
+			if (Equals(field, value))
+			{
+				return;
+			}
+
+			field = value;
+			Changed?.Invoke();
+		}
+
+		#endregion
+	}
+}

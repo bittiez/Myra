@@ -163,18 +163,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 		}
 
-		/// <summary>
-		/// Builds the context menu for a right-click, given the rows it applies to. Null shows no menu.
-		/// </summary>
-		/// <remarks>
-		/// The rows are captured by value at open time. A pooled row rebinds under an open menu, so a menu
-		/// holding a row widget rather than its contents would act on whatever that slot shows later.
-		/// </remarks>
-		public Func<System.Collections.Generic.IReadOnlyList<SelectedRow<T>>, Widget>? ContextMenuFactory { get; set; }
-
-		/// <summary>What a right-click does to the selection before the menu opens.</summary>
-		public ContextMenuSelectionMode ContextMenuSelection { get; set; } = ContextMenuSelectionMode.UseSelection;
-
 		#endregion
 
 		#region Private methods
@@ -408,7 +396,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private void RefreshHeaderCheck(SelectionCheckBox check)
 		{
 			check.State = State;
-			check.Visible = TableSelectionMode == TableSelectionMode.Multi;
+			check.Visible = RowSelection.Mode == TableSelectionMode.Multi;
 
 			var count = SelectedCount();
 			check.Tooltip = count == null
@@ -659,7 +647,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="globalPoint">Touch position in desktop coordinates, where the menu opens.</param>
 		private void HandleContextMenu(Point localPoint, Point globalPoint)
 		{
-			if (ContextMenuFactory == null || Desktop == null || !TryRowAt(localPoint, out var index))
+			if (ContextMenu.Factory == null || Desktop == null || !TryRowAt(localPoint, out var index))
 			{
 				return;
 			}
@@ -670,18 +658,28 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
-			if (ContextMenuSelection == ContextMenuSelectionMode.CollapseToRow || !IsSelected(index))
+			// The cursor follows a right-click as it follows a left one, or the outline is left behind on
+			// whatever was clicked before while the highlight moves.
+			_focusedRow = index;
+
+			if (ContextMenu.SelectionMode == ContextMenuSelectionMode.CollapseToRow || !IsSelected(index))
 			{
 				SelectOnly(index);
 				_rangeAnchor = index;
 				CaptureRangeBase();
 			}
 
-			// By value: the pool rebinds under an open menu, so the rows it acts on must be a snapshot.
-			var menu = ContextMenuFactory(SelectedRows);
+			var context = new TableContextMenuContext<T>(
+				SelectedRows,
+				MaterializeRow(index),
+				ColumnAt(localPoint.X),
+				globalPoint,
+				localPoint);
+
+			var menu = ContextMenu.Factory(context);
 			if (menu != null)
 			{
-				Desktop.ShowContextMenu(menu, globalPoint);
+				Desktop.ShowContextMenu(menu, globalPoint + ContextMenu.Offset);
 			}
 		}
 

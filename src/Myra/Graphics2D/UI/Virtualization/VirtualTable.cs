@@ -147,30 +147,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		public ObservableCollection<TableColumn<T>> Columns { get; } = new ObservableCollection<TableColumn<T>>();
 
-		/// <summary>
-		/// Whether the leading selection column is shown: a check box per row, and a tri-state select-all
-		/// in its header.
-		/// </summary>
-		/// <remarks>
-		/// The column is the table's, not the collection's - <see cref="Columns"/> stays exactly what the
-		/// consumer put in it, so turning this on shifts no index the consumer holds. The cost is that it
-		/// is pinned leftmost and cannot be reordered.
-		/// </remarks>
-		public bool ShowSelectionColumn
-		{
-			get => _selectionColumn != null;
+		/// <summary>How the table lets a user select rows.</summary>
+		public TableRowSelection RowSelection { get; } = new TableRowSelection();
 
-			set
-			{
-				if (value == (_selectionColumn != null))
-				{
-					return;
-				}
-
-				_selectionColumn = value ? new SelectionColumn<T>() : null;
-				OnColumnSetChanged();
-			}
-		}
+		/// <summary>The menu a right-click opens, and what the click does to the selection first.</summary>
+		public TableContextMenuOptions<T> ContextMenu { get; } = new TableContextMenuOptions<T>();
 
 		/// <summary>
 		/// Columns the table actually lays out: the selection column, when shown, then
@@ -368,7 +349,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			// Brushes are pushed onto the rows at bind time, so a style changed later needs a pass to
 			// reach them. Padding and text reach the cells only when those are built.
-			RowStyle.Changed += InvalidateArrange;
+			RowStyle.Changed += OnRowStyleChanged;
+			RowSelection.Changed += OnRowSelectionChanged;
 			ColumnStyle.Changed += OnCellStyleChanged;
 			HeaderStyle.Changed += OnHeaderStyleChanged;
 

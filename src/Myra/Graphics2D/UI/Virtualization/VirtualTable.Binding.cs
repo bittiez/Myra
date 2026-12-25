@@ -26,6 +26,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_autoWidths = new int[EffectiveColumnCount];
 			_columnWidths = new int[EffectiveColumnCount];
 
+			// The auto widths were just thrown away, so they have to be measured again. Set here rather
+			// than left to whoever dirtied the cells: a caller that forgets collapses every auto column to
+			// the minimum width, with nothing to say why.
+			_sampleDirty = true;
+
 			RefreshSizings();
 			RebuildCells();
 			RebuildHeader();
@@ -189,6 +194,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			var row = EnsureSampleRow();
+
+			// The sample stands in for a real row, so it has to carry what a real row carries: a height
+			// measured without the border would leave every row short of it.
+			row.BorderThickness = (RowStyle.FocusOutline ?? RowStyle.Border)?.Thickness ?? default(Thickness);
+			row.Margin = RowStyle.Margin;
+
 			var rowHeight = 0;
 			Array.Clear(_autoWidths, 0, _autoWidths.Length);
 

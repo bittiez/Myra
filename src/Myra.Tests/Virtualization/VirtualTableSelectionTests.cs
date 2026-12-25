@@ -69,7 +69,7 @@ namespace Myra.Tests.Virtualization
 				// Chrome has its own fixture; these are about rows.
 				ShowHeader = false,
 				RowSizing = RowSizing.Pixels(RowHeight),
-				TableSelectionMode = TableSelectionMode.Multi,
+				RowSelection = { Mode = TableSelectionMode.Multi },
 				Source = source
 			};
 			table.Columns.Add(TableColumn.Text<Entry>("Name", e => e.Name, ColumnSizing.Fill()));
@@ -120,7 +120,7 @@ namespace Myra.Tests.Virtualization
 		public void NoneRefusesEverything()
 		{
 			var table = MakeTable(MakeRows(10), out _);
-			table.TableSelectionMode = TableSelectionMode.None;
+			table.RowSelection.Mode = TableSelectionMode.None;
 
 			table.Select(1);
 			table.SelectRange(0, 5);
@@ -134,7 +134,7 @@ namespace Myra.Tests.Virtualization
 		public void SingleKeepsOnlyTheLastRow()
 		{
 			var table = MakeTable(MakeRows(10), out _);
-			table.TableSelectionMode = TableSelectionMode.Single;
+			table.RowSelection.Mode = TableSelectionMode.Single;
 
 			table.Select(1);
 			table.Select(4);
@@ -146,7 +146,7 @@ namespace Myra.Tests.Virtualization
 		public void SingleCannotSelectAll()
 		{
 			var table = MakeTable(MakeRows(10), out _);
-			table.TableSelectionMode = TableSelectionMode.Single;
+			table.RowSelection.Mode = TableSelectionMode.Single;
 
 			table.SelectAll();
 
@@ -158,7 +158,7 @@ namespace Myra.Tests.Virtualization
 		public void SingleCollapsesARangeToItsLastRow()
 		{
 			var table = MakeTable(MakeRows(10), out _);
-			table.TableSelectionMode = TableSelectionMode.Single;
+			table.RowSelection.Mode = TableSelectionMode.Single;
 
 			table.SelectRange(1, 5);
 
@@ -518,6 +518,100 @@ namespace Myra.Tests.Virtualization
 
 		#endregion
 
+		#region Deselection
+
+		/// <summary>
+		/// Ctrl toggles under Single too, which is otherwise the one mode with no way to deselect.
+		/// </summary>
+		[Test]
+		public void ControlClickDeselectsUnderSingleAsWell()
+		{
+			var table = MakeTable(MakeRows(10), out var desktop);
+			table.RowSelection.Mode = TableSelectionMode.Single;
+
+			ClickRow(desktop, 2);
+			CollectionAssert.AreEqual(new[] { "row 2" }, SelectedNames(table));
+
+			// Through the same seam the rest of the fixture uses: a render refills DownKeys from here.
+			_control = true;
+			ClickRow(desktop, 2);
+			_control = false;
+
+			CollectionAssert.IsEmpty(SelectedNames(table), "ctrl must toggle the row off under Single");
+		}
+
+		/// <summary>Clicking the only selected row clears it, when asked.</summary>
+		[Test]
+		public void ClickDeselectsEmptiesTheSelection()
+		{
+			var table = MakeTable(MakeRows(10), out var desktop);
+			table.RowSelection.ClickDeselects = true;
+
+			ClickRow(desktop, 2);
+			CollectionAssert.AreEqual(new[] { "row 2" }, SelectedNames(table));
+
+			ClickRow(desktop, 2);
+			CollectionAssert.IsEmpty(SelectedNames(table));
+		}
+
+		/// <summary>But only when it is the only one, or a click could not narrow a selection.</summary>
+		[Test]
+		public void ClickDeselectsNarrowsAMultiSelectionFirst()
+		{
+			var table = MakeTable(MakeRows(10), out var desktop);
+			table.RowSelection.Mode = TableSelectionMode.Multi;
+			table.RowSelection.ClickDeselects = true;
+			table.SelectRange(1, 3);
+
+			ClickRow(desktop, 2);
+			CollectionAssert.AreEqual(new[] { "row 2" }, SelectedNames(table), "the click narrowed it");
+
+			ClickRow(desktop, 2);
+			CollectionAssert.IsEmpty(SelectedNames(table), "and the second click emptied it");
+		}
+
+		/// <summary>Off by default, so a plain click never empties the selection.</summary>
+		[Test]
+		public void ClickDeselectsIsOffByDefault()
+		{
+			var table = MakeTable(MakeRows(10), out var desktop);
+
+			Assert.IsFalse(table.RowSelection.ClickDeselects);
+
+			ClickRow(desktop, 2);
+			ClickRow(desktop, 2);
+
+			CollectionAssert.AreEqual(new[] { "row 2" }, SelectedNames(table));
+		}
+
+		/// <summary>Escape clears, which is the keyboard route that needs no check box column.</summary>
+		[Test]
+		public void EscapeClearsTheSelection()
+		{
+			var table = MakeTable(MakeRows(10), out var desktop);
+
+			Assert.IsTrue(table.RowSelection.ClearOnEscape, "on by default");
+
+			ClickRow(desktop, 2);
+			table.OnKeyDown(Keys.Escape);
+
+			CollectionAssert.IsEmpty(SelectedNames(table));
+		}
+
+		[Test]
+		public void EscapeCanBeTurnedOff()
+		{
+			var table = MakeTable(MakeRows(10), out var desktop);
+			table.RowSelection.ClearOnEscape = false;
+
+			ClickRow(desktop, 2);
+			table.OnKeyDown(Keys.Escape);
+
+			CollectionAssert.AreEqual(new[] { "row 2" }, SelectedNames(table));
+		}
+
+		#endregion
+
 		#region Clicks
 
 		[Test]
@@ -652,7 +746,7 @@ namespace Myra.Tests.Virtualization
 		public void ClicksAreIgnoredWhileSelectionIsOff()
 		{
 			var table = MakeTable(MakeRows(10), out var desktop);
-			table.TableSelectionMode = TableSelectionMode.None;
+			table.RowSelection.Mode = TableSelectionMode.None;
 
 			ClickRow(desktop, 2);
 

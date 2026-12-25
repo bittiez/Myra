@@ -24,11 +24,27 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// from everything. Inverting is what makes "select all" O(1) over a source that has loaded
 		/// almost none of its rows.
 		/// </summary>
+		/// <summary>
+		/// Brings the selection column in line with the policy, and repaints: the marks and the select-all
+		/// are shown per mode, and nothing else would tell them the mode had moved.
+		/// </summary>
+		private void OnRowSelectionChanged()
+		{
+			var wanted = RowSelection.ShowColumn;
+
+			if (wanted != (_selectionColumn != null))
+			{
+				_selectionColumn = wanted ? new SelectionColumn<T>() : null;
+				OnColumnSetChanged();
+			}
+
+			InvalidateArrange();
+		}
+
 		/// <summary>Where the selection column sits once shown - always leading, never reordered.</summary>
 		private const int SelectionColumnSlot = 0;
 
 		private bool _inverted;
-		private TableSelectionMode _tableSelectionMode = TableSelectionMode.Single;
 
 		private readonly HashSet<object> _selectionKeys = new HashSet<object>();
 		private readonly List<PendingSelection> _pendingSelections = new List<PendingSelection>();
@@ -44,27 +60,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 		#endregion
 
 		#region Public accessors
-
-		/// <summary>
-		/// How many rows the user may select. Changing it repaints: the selection marks and the header's
-		/// select-all are shown per mode, and nothing else would tell them the mode had moved.
-		/// </summary>
-		/// <remarks>Leaves the selection alone - a mode change is not a command to drop what is selected.</remarks>
-		public TableSelectionMode TableSelectionMode
-		{
-			get => _tableSelectionMode;
-
-			set
-			{
-				if (value == _tableSelectionMode)
-				{
-					return;
-				}
-
-				_tableSelectionMode = value;
-				InvalidateArrange();
-			}
-		}
 
 		/// <summary>
 		/// The selection as a rule. A fresh immutable snapshot each time, which copies the key set -
@@ -89,7 +84,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			get
 			{
-				if (TableSelectionMode == TableSelectionMode.None)
+				if (RowSelection.Mode == TableSelectionMode.None)
 				{
 					return TableSelectionState.None;
 				}
@@ -187,7 +182,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		public void SelectAll()
 		{
-			if (TableSelectionMode != TableSelectionMode.Multi || (_inverted && _selectionKeys.Count == 0))
+			if (RowSelection.Mode != TableSelectionMode.Multi || (_inverted && _selectionKeys.Count == 0))
 			{
 				return;
 			}
@@ -218,7 +213,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="index">Row to select.</param>
 		public void Select(int index)
 		{
-			if (TableSelectionMode == TableSelectionMode.Single)
+			if (RowSelection.Mode == TableSelectionMode.Single)
 			{
 				SelectOnly(index);
 
@@ -244,7 +239,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </remarks>
 		public void SelectRange(int fromIndex, int toIndex)
 		{
-			if (TableSelectionMode != TableSelectionMode.Multi)
+			if (RowSelection.Mode != TableSelectionMode.Multi)
 			{
 				Select(toIndex);
 
@@ -280,7 +275,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				check.ApplyCheckStyle(_selectionCheckStyle);
 				check.State = IsSelected(index) ? TableSelectionState.All : TableSelectionState.None;
-				check.Visible = TableSelectionMode != TableSelectionMode.None;
+				check.Visible = RowSelection.Mode != TableSelectionMode.None;
 			}
 		}
 
@@ -296,7 +291,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private bool HandleSelectionColumnTouch(Point localPoint)
 		{
 			if (_selectionColumn == null
-				|| TableSelectionMode == TableSelectionMode.None
+				|| RowSelection.Mode == TableSelectionMode.None
 				|| !IsWithinColumn(localPoint.X, SelectionColumnSlot))
 			{
 				return false;
@@ -304,7 +299,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			if (_headerHost.Visible && localPoint.Y < _headerHeight)
 			{
-				if (TableSelectionMode == TableSelectionMode.Multi)
+				if (RowSelection.Mode == TableSelectionMode.Multi)
 				{
 					if (State == TableSelectionState.All)
 					{
@@ -357,7 +352,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		private void HandleSelectionTouch(TouchEventArgs args, Point localPoint)
 		{
-			if (args.Button != TouchButton.Left || TableSelectionMode == TableSelectionMode.None || Desktop == null)
+			if (args.Button != TouchButton.Left || RowSelection.Mode == TableSelectionMode.None || Desktop == null)
 			{
 				return;
 			}
@@ -367,11 +362,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
-			// The keyboard carries on from where the mouse left off. Without this the cursor stays at -1
-			// and the first arrow press jumps to row 0 instead of moving from the clicked row.
-			_focusedRow = index;
+			var multi = RowSelection.Mode == TableSelectionMode.Multi;
 
-			var multi = TableSelectionMode == TableSelectionMode.Multi;
+			// The keyboard carries on from where the mouse left off.
+			_focusedRow = index;
 
 			// Shift extends from the anchor and deliberately leaves it where it is, so a run of
 			// shift-clicks keeps growing the same range rather than walking it.
@@ -383,9 +377,22 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
-			if (multi && Desktop.IsControlDown)
+			// Not multi-only: deselecting the one selected row is meaningful under Single too, and is
+			// otherwise impossible there without the check box column.
+			if (Desktop.IsControlDown)
 			{
 				SetSelectedRange(index, index, !IsSelected(index));
+				_rangeAnchor = index;
+				CaptureRangeBase();
+
+				return;
+			}
+
+			// A plain click on the only selected row empties the selection when asked to - the one route
+			// to deselecting under Single that needs neither a modifier nor the check box column.
+			if (RowSelection.ClickDeselects && IsSelected(index) && SelectedCount() == 1)
+			{
+				ClearSelection();
 				_rangeAnchor = index;
 				CaptureRangeBase();
 
@@ -409,7 +416,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <returns>True when selected.</returns>
 		internal bool IsSelected(int index)
 		{
-			if (TableSelectionMode == TableSelectionMode.None)
+			if (RowSelection.Mode == TableSelectionMode.None)
 			{
 				return false;
 			}
@@ -489,7 +496,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="selected">Whether the rows end up selected.</param>
 		private void SetSelectedRange(int from, int to, bool selected)
 		{
-			if (TableSelectionMode == TableSelectionMode.None)
+			if (RowSelection.Mode == TableSelectionMode.None)
 			{
 				return;
 			}
@@ -671,6 +678,14 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			return copy;
 		}
+
+		/// <summary>Snapshots one row by index, for a caller holding an index rather than a source.</summary>
+		/// <param name="index">Row index.</param>
+		/// <returns>The row, loaded or not.</returns>
+		internal SelectedRow<T> MaterializeRow(int index) =>
+			_source == null
+				? new SelectedRow<T>(index, null, false, default)
+				: Materialize(_source, index, _source.GetKey(index));
 
 		private static SelectedRow<T> Materialize(ITableSource<T> source, int index, object? key)
 		{

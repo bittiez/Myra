@@ -24,6 +24,15 @@ namespace Myra.Graphics2D.UI.Virtualization
 		#region Private methods
 
 		/// <summary>
+		/// Repaints the rows, and re-measures them: a row's border and margin count towards its height.
+		/// </summary>
+		private void OnRowStyleChanged()
+		{
+			_sampleDirty = true;
+			InvalidateArrange();
+		}
+
+		/// <summary>
 		/// Rebuilds the cells, which is where column padding and text style reach them.
 		/// </summary>
 		/// <remarks>
