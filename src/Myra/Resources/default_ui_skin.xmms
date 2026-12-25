@@ -111,10 +111,15 @@
     <ScrollViewerStyle HorizontalScrollBackground="scroll-horizontal" HorizontalScrollKnob="scroll-knob-horizontal" VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" />
   </ScrollViewerStyles>
   <VirtualTableStyles>
-    <VirtualTableStyle DefaultRowHeight="20" SelectionBackground="button-down" RowHoverBackground="button-over" HeaderBackground="button">
+    <VirtualTableStyle>
       <ScrollStyle HorizontalScrollBackground="scroll-horizontal" HorizontalScrollKnob="scroll-knob-horizontal" VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" />
-      <HeaderStyle TextColor="White" Font="default-font" />
-      <TextCellStyle TextColor="White" Font="default-font" />
+      <RowStyle DefaultHeight="20" SelectedBackground="button-down" HoverBackground="button-over" />
+      <ColumnStyle Padding="6, 0, 6, 0">
+        <TextStyle TextColor="White" Font="default-font" />
+      </ColumnStyle>
+      <HeaderStyle Background="button" Padding="6, 1, 6, 1">
+        <TextStyle TextColor="White" Font="default-font" />
+      </HeaderStyle>
     </VirtualTableStyle>
   </VirtualTableStyles>
   <DataGridStyles>

@@ -37,11 +37,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 		public FilterClause<T> IsFalse() => Equal(false);
 
 		/// <inheritdoc />
+		protected internal override HorizontalAlignment DefaultHorizontalAlignment =>
+			Myra.Graphics2D.UI.HorizontalAlignment.Center;
+
+		/// <inheritdoc />
 		public override Widget CreateCell() =>
 			new ReadOnlyCheckCell
 			{
-				HorizontalAlignment = HorizontalAlignment.Center,
-				VerticalAlignment = VerticalAlignment.Center,
 				ClipToBounds = true
 			};
 

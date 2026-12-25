@@ -22,15 +22,16 @@ namespace Myra.Graphics2D.UI.Virtualization
 		public SelectionColumn()
 			: base(string.Empty, ColumnSizing.Pixels(DefaultWidthPx), null)
 		{
+			// The header here is a check box rather than a caption, so it belongs over the ones beneath it.
+			HeaderAlignment = null;
 		}
 
 		/// <inheritdoc />
-		public override Widget CreateCell() =>
-			new SelectionCheckBox
-			{
-				HorizontalAlignment = HorizontalAlignment.Center,
-				VerticalAlignment = VerticalAlignment.Center
-			};
+		public override Widget CreateCell() => new SelectionCheckBox();
+
+		/// <inheritdoc />
+		protected internal override HorizontalAlignment DefaultHorizontalAlignment =>
+			Myra.Graphics2D.UI.HorizontalAlignment.Center;
 
 		/// <inheritdoc />
 		/// <remarks>Deliberately empty; the table pushes the state, which only it knows.</remarks>

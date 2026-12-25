@@ -34,14 +34,16 @@ namespace Myra.Graphics2D.UI.Virtualization
 		}
 
 		/// <inheritdoc />
+		protected internal override HorizontalAlignment DefaultHorizontalAlignment =>
+			Myra.Graphics2D.UI.HorizontalAlignment.Right;
+
+		/// <inheritdoc />
 		public override Widget CreateCell() =>
 			new Label
 			{
 				Wrap = false,
 				AutoEllipsisMethod = AutoEllipsisMethod.Character,
-				ClipToBounds = true,
-				HorizontalAlignment = HorizontalAlignment.Right,
-				VerticalAlignment = VerticalAlignment.Center
+				ClipToBounds = true
 			};
 
 		/// <inheritdoc />

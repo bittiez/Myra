@@ -27,11 +27,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 		}
 
 		/// <inheritdoc />
+		protected internal override HorizontalAlignment DefaultHorizontalAlignment =>
+			Myra.Graphics2D.UI.HorizontalAlignment.Center;
+
+		/// <inheritdoc />
 		public override Widget CreateCell() =>
 			new Image
 			{
-				HorizontalAlignment = HorizontalAlignment.Center,
-				VerticalAlignment = VerticalAlignment.Center,
 				ClipToBounds = true
 			};
 

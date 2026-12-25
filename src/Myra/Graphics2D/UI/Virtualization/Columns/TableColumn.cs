@@ -25,9 +25,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		private string _header;
 		private ColumnSizing _sizing;
+		private Styles.LabelStyle? _textStyle;
+		private HorizontalAlignment? _horizontalAlignment;
+		private VerticalAlignment? _verticalAlignment;
 		private int? _minWidth;
 		private int? _maxWidth;
-		private HorizontalAlignment _headerAlignment = HorizontalAlignment.Left;
+		private HorizontalAlignment? _headerAlignment = Myra.Graphics2D.UI.HorizontalAlignment.Left;
 
 		/// <summary>
 		/// Raised when anything the table lays out from changes. The table re-reads these every layout
@@ -35,6 +38,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// something else happens to trigger a pass.
 		/// </summary>
 		internal event Action? Changed;
+
+		/// <summary>
+		/// Raised when how the cells look changes, as opposed to how wide they are. Separate from
+		/// <see cref="Changed"/> because it needs the cells rebuilt, and <see cref="Changed"/> fires on
+		/// every frame of a resize drag.
+		/// </summary>
+		internal event Action? AppearanceChanged;
 
 		/// <summary>Text shown in the header row.</summary>
 		/// <exception cref="ArgumentNullException">The value is null.</exception>
@@ -56,17 +66,22 @@ namespace Myra.Graphics2D.UI.Virtualization
 		public string? RemoteKey { get; set; }
 
 		/// <summary>
-		/// How this column's header caption sits within its width. The sort marker travels with the
-		/// caption rather than pinning to an edge, so the pair moves together.
+		/// Where the caption sits across the header cell. Null follows the cells, which is what a column
+		/// whose values are not left-aligned usually wants.
 		/// </summary>
-		public HorizontalAlignment HeaderAlignment
+		public HorizontalAlignment? HeaderAlignment
 		{
 			get => _headerAlignment;
 
 			set
 			{
+				if (value == _headerAlignment)
+				{
+					return;
+				}
+
 				_headerAlignment = value;
-				Changed?.Invoke();
+				AppearanceChanged?.Invoke();
 			}
 		}
 
@@ -121,6 +136,84 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_sizing = sizing ?? ColumnSizing.Auto();
 			RemoteKey = remoteKey;
 		}
+
+		/// <summary>
+		/// Font and colour for this column's cells, or null to use the table's
+		/// <see cref="VirtualTable{T}.ColumnStyle"/>. A font carries its own size, so
+		/// <see cref="Styles.LabelStyle.Font"/> settles both.
+		/// </summary>
+		/// <remarks>
+		/// The table applies it to cells built as a <see cref="Label"/>, which is what the built-in text
+		/// and number columns build. A column building anything else may read this in its own
+		/// <see cref="CreateCell"/> and apply it where it belongs.
+		/// </remarks>
+		public Styles.LabelStyle? TextStyle
+		{
+			get => _textStyle;
+
+			set
+			{
+				if (value == _textStyle)
+				{
+					return;
+				}
+
+				_textStyle = value;
+				AppearanceChanged?.Invoke();
+			}
+		}
+
+		/// <summary>
+		/// How this column's cells sit across their width, or null for the table's
+		/// <see cref="VirtualTable{T}.ColumnStyle"/> and then the column's own default.
+		/// </summary>
+		public HorizontalAlignment? HorizontalAlignment
+		{
+			get => _horizontalAlignment;
+
+			set
+			{
+				if (value == _horizontalAlignment)
+				{
+					return;
+				}
+
+				_horizontalAlignment = value;
+				AppearanceChanged?.Invoke();
+			}
+		}
+
+		/// <summary>
+		/// How this column's cells sit down their height, or null for the table's
+		/// <see cref="VirtualTable{T}.ColumnStyle"/> and then the column's own default.
+		/// </summary>
+		public VerticalAlignment? VerticalAlignment
+		{
+			get => _verticalAlignment;
+
+			set
+			{
+				if (value == _verticalAlignment)
+				{
+					return;
+				}
+
+				_verticalAlignment = value;
+				AppearanceChanged?.Invoke();
+			}
+		}
+
+		/// <summary>
+		/// Where this column's cells sit when nothing overrides it. A column whose values read better
+		/// elsewhere - a number, a check - says so here rather than in <see cref="CreateCell"/>, so the
+		/// header can follow the cells without building one.
+		/// </summary>
+		protected internal virtual HorizontalAlignment DefaultHorizontalAlignment =>
+			Myra.Graphics2D.UI.HorizontalAlignment.Left;
+
+		/// <summary>Where this column's cells sit vertically when nothing overrides it.</summary>
+		protected internal virtual VerticalAlignment DefaultVerticalAlignment =>
+			Myra.Graphics2D.UI.VerticalAlignment.Center;
 
 		/// <summary>Builds one cell widget. Called once per pool slot, never per scroll tick.</summary>
 		/// <returns>The new cell.</returns>

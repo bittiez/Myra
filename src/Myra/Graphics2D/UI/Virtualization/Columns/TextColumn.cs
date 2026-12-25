@@ -100,8 +100,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				Wrap = false,
 				AutoEllipsisMethod = AutoEllipsisMethod.Character,
-				ClipToBounds = true,
-				VerticalAlignment = VerticalAlignment.Center
+				ClipToBounds = true
 			};
 
 		/// <inheritdoc />

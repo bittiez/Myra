@@ -1,127 +1,108 @@
+using Myra.Graphics2D.UI.Virtualization;
+
 namespace Myra.Graphics2D.UI.Styles
 {
 	/// <summary>
-	/// Style class that defines the visual appearance of virtualized table widgets.
+	/// Stylesheet style for <see cref="VirtualTable{T}"/>.
 	/// </summary>
 	public class VirtualTableStyle : WidgetStyle
 	{
-		/// <summary>
-		/// Gets or sets the style supplying the table's scrollbar images.
-		/// </summary>
+		/// <summary>How every row is painted.</summary>
+		public TableRowStyle RowStyle { get; set; }
+
+		/// <summary>How every column's data cells are painted.</summary>
+		public TableColumnStyle ColumnStyle { get; set; }
+
+		/// <summary>How the header row is painted.</summary>
+		public TableHeaderStyle HeaderStyle { get; set; }
+
+		/// <summary>Style for the table's own scrollbars.</summary>
 		public ScrollViewerStyle ScrollStyle { get; set; }
 
-		/// <summary>
-		/// Gets or sets the style applied to header cells.
-		/// </summary>
-		public LabelStyle HeaderStyle { get; set; }
-
-		/// <summary>
-		/// Check art for <see cref="Virtualization.SelectionColumn{T}"/>, in the header and in rows. Null
-		/// falls back to the stylesheet's check box, so a skin needs no entry of its own.
-		/// </summary>
+		/// <summary>Check art for the selection column, in the header and in rows.</summary>
 		public CheckButtonStyle SelectionCheckStyle { get; set; }
 
-		/// <summary>Brush for the line marking where a dragged column would land.</summary>
-		public IBrush DropIndicatorBrush { get; set; }
+		/// <summary>Line marking where a dragged column would land.</summary>
+		public LineStyle? DropIndicator { get; set; }
 
-		/// <summary>Brush laid over the column a drag has hold of.</summary>
-		public IBrush DraggedColumnBrush { get; set; }
+		/// <summary>Laid over the column a drag has hold of.</summary>
+		public IBrush DraggedColumn { get; set; }
 
-		/// <summary>Outline drawn around the keyboard cursor's row.</summary>
-		public IBrush FocusedRowBorder { get; set; }
-
-		/// <summary>Lines drawn between rows, between columns and under the header.</summary>
-		public Virtualization.TableGridLines GridLines { get; set; }
-
-		/// <summary>
-		/// Gets or sets the brush painted behind the header row.
-		/// </summary>
-		public IBrush HeaderBackground { get; set; }
-
-		/// <summary>
-		/// Gets or sets the style applied to text cells.
-		/// </summary>
-		public LabelStyle TextCellStyle { get; set; }
-
-		/// <summary>
-		/// Gets or sets the brush painted behind a selected row.
-		/// </summary>
-		public IBrush SelectionBackground { get; set; }
-
-		/// <summary>
-		/// Gets or sets the brush painted behind a selected row under the mouse.
-		/// </summary>
-		public IBrush SelectionHoverBackground { get; set; }
-
-		/// <summary>
-		/// Gets or sets the brush painted behind every other row.
-		/// </summary>
-		public IBrush AlternateRowBackground { get; set; }
-
-		/// <summary>
-		/// Gets or sets the brush painted behind an unselected row under the mouse.
-		/// </summary>
-		public IBrush RowHoverBackground { get; set; }
-
-		/// <summary>
-		/// Gets or sets the brush filling the table behind an empty, loading or error message.
-		/// </summary>
+		/// <summary>Behind the empty, error and loading messages.</summary>
 		public IBrush OverlayBackground { get; set; }
 
-		/// <summary>
-		/// Gets or sets the brush filling the table behind the busy message. A scrim: the stale rows stay
-		/// visible underneath it.
-		/// </summary>
+		/// <summary>Behind the busy message, over the stale rows it covers.</summary>
 		public IBrush BusyBackground { get; set; }
-
-		/// <summary>
-		/// Gets or sets the row height the table starts from, before it has measured anything.
-		/// Must be positive: it seeds the extent map, whose minimum row height divides the pool size.
-		/// </summary>
-		public int DefaultRowHeight { get; set; }
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="VirtualTableStyle"/> class.
 		/// </summary>
 		public VirtualTableStyle()
 		{
-			DefaultRowHeight = 20;
 		}
 
 		/// <summary>
-		/// Initializes a new instance of the <see cref="VirtualTableStyle"/> class by copying properties from another style.
+		/// Initializes a new instance of the <see cref="VirtualTableStyle"/> class as a deep copy.
 		/// </summary>
-		/// <param name="style">The source virtual table style to copy from.</param>
+		/// <param name="style">The source style to copy from.</param>
 		public VirtualTableStyle(VirtualTableStyle style) : base(style)
 		{
 			ScrollStyle = style.ScrollStyle == null ? null : new ScrollViewerStyle(style.ScrollStyle);
-			HeaderStyle = style.HeaderStyle == null ? null : new LabelStyle(style.HeaderStyle);
-			HeaderBackground = style.HeaderBackground;
-			TextCellStyle = style.TextCellStyle == null ? null : new LabelStyle(style.TextCellStyle);
-			SelectionBackground = style.SelectionBackground;
-			SelectionHoverBackground = style.SelectionHoverBackground;
-			AlternateRowBackground = style.AlternateRowBackground;
-			RowHoverBackground = style.RowHoverBackground;
-			OverlayBackground = style.OverlayBackground;
-			BusyBackground = style.BusyBackground;
-			DefaultRowHeight = style.DefaultRowHeight;
 			SelectionCheckStyle =
 				style.SelectionCheckStyle == null ? null : new CheckButtonStyle(style.SelectionCheckStyle);
-			DropIndicatorBrush = style.DropIndicatorBrush;
-			DraggedColumnBrush = style.DraggedColumnBrush;
-			FocusedRowBorder = style.FocusedRowBorder;
+			DropIndicator = style.DropIndicator;
+			DraggedColumn = style.DraggedColumn;
+			OverlayBackground = style.OverlayBackground;
+			BusyBackground = style.BusyBackground;
 
-			if (style.GridLines != null)
+			RowStyle = Copy(style.RowStyle);
+			ColumnStyle = Copy(style.ColumnStyle);
+			HeaderStyle = Copy(style.HeaderStyle);
+		}
+
+		private static TableRowStyle Copy(TableRowStyle source)
+		{
+			if (source == null)
 			{
-				GridLines = new Virtualization.TableGridLines();
-				GridLines.CopyFrom(style.GridLines);
+				return null;
 			}
+
+			var result = new TableRowStyle();
+			result.CopyFrom(source);
+
+			return result;
+		}
+
+		private static TableColumnStyle Copy(TableColumnStyle source)
+		{
+			if (source == null)
+			{
+				return null;
+			}
+
+			var result = new TableColumnStyle();
+			result.CopyFrom(source);
+
+			return result;
+		}
+
+		private static TableHeaderStyle Copy(TableHeaderStyle source)
+		{
+			if (source == null)
+			{
+				return null;
+			}
+
+			var result = new TableHeaderStyle();
+			result.CopyFrom(source);
+
+			return result;
 		}
 
 		/// <summary>
-		/// Creates a deep copy of this virtual table style.
+		/// Creates a deep copy of this style.
 		/// </summary>
-		/// <returns>A new VirtualTableStyle instance with the same properties.</returns>
+		/// <returns>A new instance with the same values.</returns>
 		public override WidgetStyle Clone()
 		{
 			return new VirtualTableStyle(this);

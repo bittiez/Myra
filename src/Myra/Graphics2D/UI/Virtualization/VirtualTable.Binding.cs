@@ -2,6 +2,7 @@
 
 using System;
 using Microsoft.Xna.Framework;
+using Myra.Graphics2D.UI.Styles;
 
 namespace Myra.Graphics2D.UI.Virtualization
 {
@@ -60,11 +61,58 @@ namespace Myra.Graphics2D.UI.Virtualization
 			var cells = new Widget[EffectiveColumnCount];
 			for (var i = 0; i < cells.Length; i++)
 			{
-				cells[i] = EffectiveColumn(i).CreateCell();
+				var column = EffectiveColumn(i);
+
+				cells[i] = column.CreateCell();
+
+				// Only a Label can be styled from here. A column building anything else owns its own
+				// look, and has TextStyle in hand to honour if it wants to.
+				if (cells[i] is Label label && (column.TextStyle ?? ColumnStyle.TextStyle) is { } text)
+				{
+					ApplyCellText(label, text);
+				}
+
+				// After the style, never before: WidgetStyle carries a Padding of its own, so applying a
+				// label style would otherwise overwrite the column's.
+				cells[i].Padding = ColumnStyle.Padding;
+				cells[i].HorizontalAlignment = ResolveAlignment(column);
+				cells[i].VerticalAlignment = ResolveVerticalAlignment(column);
 			}
 
 			return cells;
 		}
+
+		/// <summary>
+		/// Applies a text style to a cell, keeping the font it already had if the style names none.
+		/// </summary>
+		/// <param name="label">The cell.</param>
+		/// <param name="style">Style to apply.</param>
+		/// <remarks>
+		/// A style is a legitimate way to say "this column is red" without saying anything about the font,
+		/// and a cell with no font faults during arrange.
+		/// </remarks>
+		private static void ApplyCellText(Label label, LabelStyle style)
+		{
+			var font = label.Font;
+
+			label.ApplyLabelStyle(style);
+			label.Font ??= font;
+		}
+
+		/// <summary>
+		/// Where a column's cells sit across their width: the column, then the table, then the column's
+		/// own default.
+		/// </summary>
+		/// <param name="column">Column to resolve for.</param>
+		/// <returns>The alignment.</returns>
+		internal HorizontalAlignment ResolveAlignment(TableColumn<T> column) =>
+			column.HorizontalAlignment ?? ColumnStyle.HorizontalAlignment ?? column.DefaultHorizontalAlignment;
+
+		/// <summary>Where a column's cells sit down their height, resolved the same way.</summary>
+		/// <param name="column">Column to resolve for.</param>
+		/// <returns>The alignment.</returns>
+		private VerticalAlignment ResolveVerticalAlignment(TableColumn<T> column) =>
+			column.VerticalAlignment ?? ColumnStyle.VerticalAlignment ?? column.DefaultVerticalAlignment;
 
 		private void RebuildExtentMap()
 		{
@@ -76,7 +124,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		}
 
 		private int UniformHeight() =>
-			_rowSizing.Type == RowSizingType.Pixels && _rowSizing.Value > 0 ? _rowSizing.Value : Math.Max(1, _defaultRowHeight);
+			_rowSizing.Type == RowSizingType.Pixels && _rowSizing.Value > 0 ? _rowSizing.Value : Math.Max(1, RowStyle.DefaultHeight);
 
 		/// <summary>
 		/// Height of one row under <see cref="RowSizingType.PerItem"/>.
@@ -168,6 +216,25 @@ namespace Myra.Graphics2D.UI.Virtualization
 					if (cellSizes[column].X > _autoWidths[column])
 					{
 						_autoWidths[column] = cellSizes[column].X;
+					}
+				}
+			}
+
+			if (sampleWidths)
+			{
+				// A column sized to its content has to fit the header too, or an auto column ellipsizes
+				// its own caption - which is the one thing an auto column is for.
+				for (var column = 0; column < _autoWidths.Length; column++)
+				{
+					if (_sizings[column].Type != ColumnSizingType.Auto)
+					{
+						continue;
+					}
+
+					var header = HeaderNaturalWidth(column);
+					if (header > _autoWidths[column])
+					{
+						_autoWidths[column] = header;
 					}
 				}
 			}
@@ -329,19 +396,20 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		private void ApplyRowVisualState(VirtualTableRow row, int index)
 		{
+			row.Margin = RowStyle.Margin;
 			RefreshRowCheck(row, index);
 			RefreshRowCursor(row, index);
 
 			if (IsSelected(index))
 			{
-				row.Background = SelectionBackground;
-				row.OverBackground = SelectionHoverBackground ?? SelectionBackground;
+				row.Background = RowStyle.SelectedBackground;
+				row.OverBackground = RowStyle.SelectedHoverBackground ?? RowStyle.SelectedBackground;
 
 				return;
 			}
 
-			row.Background = (index & 1) == 1 ? AlternateRowBackground : null;
-			row.OverBackground = RowHoverBackground;
+			row.Background = (index & 1) == 1 ? RowStyle.AlternateBackground ?? RowStyle.Background : RowStyle.Background;
+			row.OverBackground = RowStyle.HoverBackground;
 		}
 
 		/// <summary>

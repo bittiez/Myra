@@ -92,19 +92,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </remarks>
 		public Func<T, string>? TypeAheadAccessor { get; set; }
 
-		/// <summary>
-		/// Outline drawn around the cursor's row, or null to draw none.
-		/// </summary>
-		/// <remarks>
-		/// An outline rather than a background, because the cursor and the selection are different things
-		/// that can sit on the same row - ctrl with an arrow moves one and not the other, and a row needs to
-		/// be able to show both at once.
-		/// </remarks>
-		public IBrush? FocusedRowBorder { get; set; }
-
-		/// <summary>Thickness of that outline, in pixels.</summary>
-		public int FocusedRowBorderWidthPx { get; set; } = 1;
-
 		#endregion
 
 		#region Myra overrides
@@ -328,10 +315,31 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="index">Row index.</param>
 		private void RefreshRowCursor(VirtualTableRow row, int index)
 		{
-			var focused = _keyboardNavigation && index == _focusedRow && FocusedRowBorder != null;
+			if (!_keyboardNavigation || index != _focusedRow || RowStyle.FocusOutline is not { } outline)
+			{
+				ApplyRowBorder(row);
 
-			row.Border = focused ? FocusedRowBorder : null;
-			row.BorderThickness = focused ? new Thickness(Math.Max(1, FocusedRowBorderWidthPx)) : default(Thickness);
+				return;
+			}
+
+			row.Border = outline.Brush;
+			row.BorderThickness = outline.Thickness;
+		}
+
+		/// <summary>Puts a row back on the ordinary border, which the cursor's outline overrides.</summary>
+		/// <param name="row">The row being bound.</param>
+		private void ApplyRowBorder(VirtualTableRow row)
+		{
+			if (RowStyle.Border is { } border)
+			{
+				row.Border = border.Brush;
+				row.BorderThickness = border.Thickness;
+
+				return;
+			}
+
+			row.Border = null;
+			row.BorderThickness = default(Thickness);
 		}
 
 		/// <summary>Puts the cursor nowhere and abandons any search in progress.</summary>

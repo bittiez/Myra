@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using Myra.Graphics2D;
 using Microsoft.Xna.Framework.Graphics;
 using Myra.Graphics2D.UI;
 using Myra.Graphics2D.UI.Virtualization;
@@ -378,7 +379,7 @@ namespace Myra.Tests.Virtualization
 		public void TheDefaultSortMarkerIsVisibleInMyrasOwnFont()
 		{
 			var table = MakeTable(out var desktop);
-			table.HeaderBackground = null;
+			table.HeaderStyle.Background = null;
 			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
 			desktop.Render();
 
@@ -394,7 +395,7 @@ namespace Myra.Tests.Virtualization
 		public void TheTwoDirectionsDrawDifferently()
 		{
 			var table = MakeTable(out var desktop);
-			table.HeaderBackground = null;
+			table.HeaderStyle.Background = null;
 			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], false));
 			desktop.Render();
 
@@ -490,8 +491,9 @@ namespace Myra.Tests.Virtualization
 
 			var slice = Header(table).GetCellForTest(1).ContainerBounds.Width;
 			var marker = Marker(table, 1).Measure(new Point(int.MaxValue / 2, int.MaxValue / 2)).X;
+			var padding = table.HeaderStyle.Padding.Width;
 
-			Assert.AreEqual(slice - marker, Caption(table, 1).MaxWidth);
+			Assert.AreEqual(slice - marker - padding, Caption(table, 1).MaxWidth);
 			Assert.Greater(marker, 0);
 		}
 
@@ -564,6 +566,32 @@ namespace Myra.Tests.Virtualization
 			desktop.Render();
 
 			Assert.AreEqual(table.DescendingMarker, GlyphMarker(table, 1).Text);
+		}
+
+		/// <summary>
+		/// The caption's cap is net of the header's padding, which it sits inside.
+		/// </summary>
+		/// <remarks>
+		/// Counting the column's full width spends padding the caption does not have, which lets it grow
+		/// past what the cell shows and push the sort marker out of view - the thing the reservation
+		/// exists to prevent.
+		/// </remarks>
+		[Test]
+		public void TheCaptionsCapAllowsForTheHeadersPadding()
+		{
+			var table = MakeTable(out var desktop);
+			table.HeaderStyle.Padding = default(Thickness);
+			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
+			desktop.Render();
+
+			var unpadded = Caption(table, 1).MaxWidth;
+
+			table.HeaderStyle.Padding = new Thickness(10, 0, 10, 0);
+			desktop.Render();
+			desktop.Render();
+
+			Assert.AreEqual(unpadded - 20, Caption(table, 1).MaxWidth,
+				"the caption kept spending room the padding had taken");
 		}
 
 		[Test]

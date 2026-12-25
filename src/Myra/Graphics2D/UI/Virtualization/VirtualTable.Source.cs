@@ -73,6 +73,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			for (var i = 0; i < _subscribedColumns.Count; i++)
 			{
 				_subscribedColumns[i].Changed -= OnColumnChanged;
+				_subscribedColumns[i].AppearanceChanged -= OnCellStyleChanged;
 			}
 
 			_subscribedColumns.Clear();
@@ -82,6 +83,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 				var column = EffectiveColumn(i);
 
 				column.Changed += OnColumnChanged;
+				column.AppearanceChanged += OnCellStyleChanged;
 				_subscribedColumns.Add(column);
 			}
 		}

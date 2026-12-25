@@ -239,10 +239,10 @@ namespace Myra.Tests.Virtualization
 		public void AnUnselectedRowGetsAHoverBrush()
 		{
 			var table = MakeTable(1000, out var desktop);
-			table.RowHoverBackground = new SolidBrush(Color.Teal);
+			table.RowStyle.HoverBackground = new SolidBrush(Color.Teal);
 			desktop.Render();
 
-			Assert.AreSame(table.RowHoverBackground, RowAt(table, 1).OverBackground);
+			Assert.AreSame(table.RowStyle.HoverBackground, RowAt(table, 1).OverBackground);
 		}
 
 		[Test]
@@ -251,15 +251,15 @@ namespace Myra.Tests.Virtualization
 			// The bug this guards: with a distinct hover brush on a selected row, hovering it made it look
 			// unselected, and the selection colour only appeared once the mouse left.
 			var table = MakeTable(1000, out var desktop);
-			table.SelectionBackground = new SolidBrush(Color.Navy);
-			table.SelectionHoverBackground = null;
+			table.RowStyle.SelectedBackground = new SolidBrush(Color.Navy);
+			table.RowStyle.SelectedHoverBackground = null;
 			table.Select(1);
 			desktop.Render();
 
 			var row = RowAt(table, 1);
 
-			Assert.AreSame(table.SelectionBackground, row.Background);
-			Assert.AreSame(table.SelectionBackground, row.OverBackground,
+			Assert.AreSame(table.RowStyle.SelectedBackground, row.Background);
+			Assert.AreSame(table.RowStyle.SelectedBackground, row.OverBackground,
 				"a null hover brush must fall back to the selection colour, not to nothing");
 		}
 
@@ -267,12 +267,12 @@ namespace Myra.Tests.Virtualization
 		public void AnExplicitSelectionHoverBrushIsUsed()
 		{
 			var table = MakeTable(1000, out var desktop);
-			table.SelectionBackground = new SolidBrush(Color.Navy);
-			table.SelectionHoverBackground = new SolidBrush(Color.RoyalBlue);
+			table.RowStyle.SelectedBackground = new SolidBrush(Color.Navy);
+			table.RowStyle.SelectedHoverBackground = new SolidBrush(Color.RoyalBlue);
 			table.Select(1);
 			desktop.Render();
 
-			Assert.AreSame(table.SelectionHoverBackground, RowAt(table, 1).OverBackground);
+			Assert.AreSame(table.RowStyle.SelectedHoverBackground, RowAt(table, 1).OverBackground);
 		}
 
 		[Test]
@@ -280,9 +280,9 @@ namespace Myra.Tests.Virtualization
 		{
 			var table = MakeTable(1000, out _);
 
-			Assert.IsNotNull(table.SelectionBackground);
-			Assert.IsNotNull(table.RowHoverBackground, "unselected rows must highlight on hover");
-			Assert.IsNull(table.SelectionHoverBackground,
+			Assert.IsNotNull(table.RowStyle.SelectedBackground);
+			Assert.IsNotNull(table.RowStyle.HoverBackground, "unselected rows must highlight on hover");
+			Assert.IsNull(table.RowStyle.SelectedHoverBackground,
 				"a selected row keeps its colour on hover unless a consumer says otherwise");
 		}
 

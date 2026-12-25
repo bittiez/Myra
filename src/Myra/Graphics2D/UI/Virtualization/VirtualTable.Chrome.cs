@@ -33,7 +33,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private Widget?[] _headerMarkers = Array.Empty<Widget?>();
 		private int[] _headerMarkerKeys = Array.Empty<int>();
 		private HorizontalStackPanel?[] _headerGroups = Array.Empty<HorizontalStackPanel?>();
-		private LabelStyle? _headerStyle;
 		private CheckButtonStyle? _selectionCheckStyle;
 		private Func<SortSpec<T>, int, Widget>? _sortMarkerFactory;
 
@@ -164,13 +163,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 		}
 
-		/// <summary>Brush behind the header row, or null to leave it unpainted.</summary>
-		public IBrush? HeaderBackground
-		{
-			get => _headerHost.Background;
-			set => _headerHost.Background = value;
-		}
-
 		/// <summary>
 		/// Builds the context menu for a right-click, given the rows it applies to. Null shows no menu.
 		/// </summary>
@@ -201,6 +193,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 				_headerHost.Children.Add(_headerRow);
 			}
 
+			_headerHost.Background = HeaderStyle.Background;
 			_headerCaptions = new Label?[EffectiveColumnCount];
 			_headerMarkers = new Widget?[EffectiveColumnCount];
 			_headerMarkerKeys = new int[EffectiveColumnCount];
@@ -244,16 +237,46 @@ namespace Myra.Graphics2D.UI.Virtualization
 				var rank = SortRankOf(EffectiveColumn(i));
 
 				caption.Text = EffectiveColumn(i).Header;
-				_headerGroups[i]!.HorizontalAlignment = EffectiveColumn(i).HeaderAlignment;
+				// Null follows the cells, so a right-aligned number column does not sit under a left-aligned
+				// caption.
+				_headerGroups[i]!.HorizontalAlignment =
+					EffectiveColumn(i).HeaderAlignment ?? ResolveAlignment(EffectiveColumn(i));
 				ApplyMarker(i, rank);
 
 				// The caption is capped at what the marker leaves, so it ellipsizes rather than pushing
 				// the marker out of the column. Capping rather than padding keeps the two adjacent.
-				var reserved = MarkerReserve(i, rank);
+				//
+				// Net of the cell's own padding: the caption sits inside it, so the column's full width is
+				// not what it has to spend.
+				var reserved = MarkerReserve(i, rank) + HeaderStyle.Padding.Width;
 				var available = (i < _columnWidths.Length ? _columnWidths[i] : 0) - reserved;
 
 				caption.MaxWidth = available > 0 ? available : 1;
 			}
+		}
+
+		/// <summary>
+		/// Width column <paramref name="index"/> needs to show its header whole: the caption, the room its
+		/// sort marker is owed, and the cell's own padding.
+		/// </summary>
+		/// <param name="index">Column position.</param>
+		/// <returns>The width, or 0 before the header exists.</returns>
+		/// <remarks>
+		/// Measured on a free label rather than the header's own, whose width is already capped to what
+		/// the column allows - asking it would answer with the number this is meant to replace.
+		/// </remarks>
+		internal int HeaderNaturalWidth(int index)
+		{
+			if (index >= _headerCaptions.Length || _headerCaptions[index] is not { } caption)
+			{
+				return 0;
+			}
+
+			var gauge = new Label { Wrap = false, Text = caption.Text, Font = caption.Font };
+
+			return gauge.Measure(UnboundedMeasure).X
+				+ MarkerReserve(index, SortRankOf(EffectiveColumn(index)))
+				+ HeaderStyle.Padding.Width;
 		}
 
 		/// <summary>
@@ -263,11 +286,16 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="rank">Position in <see cref="Sort"/>, or -1 when the column is not sorted.</param>
 		/// <returns>The reserved width, in pixels.</returns>
 		/// <remarks>
+		/// Together with <see cref="TableHeaderStyle.Padding"/> this is what a caption pays before a
+		/// character is drawn - roughly 28px at the default font and skin - so a fixed-width column has to
+		/// be sized for its title plus that, not for its title alone.
+		/// <para>
 		/// Held back whether or not the column is sorted, so sorting one never re-ellipsizes its caption:
 		/// a header that fits does so in both states, and one that does not shows it immediately rather
 		/// than on first click. The default glyph's width is known from the two markers; a widget from
 		/// <see cref="SortMarkerFactory"/> is not, since the table cannot build one for a column that has
 		/// no sort to describe - there, an unsorted column reserves nothing.
+		/// </para>
 		/// </remarks>
 		private int MarkerReserve(int index, int rank)
 		{
@@ -362,7 +390,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			check.ApplyCheckStyle(_selectionCheckStyle);
 			_headerChecks[index] = check;
 
-			var cell = new Panel { ClipToBounds = true };
+			var cell = new Panel { ClipToBounds = true, Padding = HeaderStyle.Padding };
 			cell.Widgets.Add(check);
 
 			return cell;
@@ -396,9 +424,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			var marker = new Label { Wrap = false, Visible = false };
 
-			if (_headerStyle != null)
+			if (HeaderStyle.TextStyle is { } headerText)
 			{
-				marker.ApplyLabelStyle(_headerStyle);
+				marker.ApplyLabelStyle(headerText);
 			}
 
 			return marker;
@@ -462,14 +490,15 @@ namespace Myra.Graphics2D.UI.Virtualization
 			marker.Margin = new Thickness(MarkerSpacingPx, 0, 0, 0);
 			marker.VerticalAlignment = VerticalAlignment.Center;
 
-			if (_headerStyle != null)
+			if (HeaderStyle.TextStyle is { } headerText)
 			{
-				caption.ApplyLabelStyle(_headerStyle);
+				caption.ApplyLabelStyle(headerText);
 			}
 
 			var group = new HorizontalStackPanel
 			{
-				HorizontalAlignment = EffectiveColumn(index).HeaderAlignment,
+				HorizontalAlignment =
+					EffectiveColumn(index).HeaderAlignment ?? ResolveAlignment(EffectiveColumn(index)),
 				VerticalAlignment = VerticalAlignment.Center
 			};
 
@@ -481,7 +510,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_headerMarkerKeys[index] = UnsortedMarkerKey;
 			_headerGroups[index] = group;
 
-			var cell = new Panel { ClipToBounds = true };
+			var cell = new Panel { ClipToBounds = true, Padding = HeaderStyle.Padding };
 			cell.Widgets.Add(group);
 
 			return cell;
@@ -511,16 +540,23 @@ namespace Myra.Graphics2D.UI.Virtualization
 				_headerRow.InvalidateArrange();
 			}
 
+			_headerHost.Margin = HeaderStyle.Margin;
+
 			if (_headerHeight <= 0)
 			{
-				_headerHeight = Math.Max(1, _headerRow.Measure(new Point(viewportWidth, int.MaxValue / 2)).Y);
+				// The margin counts towards the band the header occupies, so the rows start below the gap
+				// rather than under it, and every hit test that compares against _headerHeight agrees.
+				_headerHeight = Math.Max(1, _headerRow.Measure(new Point(viewportWidth, int.MaxValue / 2)).Y)
+					+ HeaderStyle.Margin.Height;
 			}
+
+			var inner = Math.Max(1, _headerHeight - HeaderStyle.Margin.Height);
 
 			_headerHost.Arrange(new Rectangle(bounds.X, bounds.Y, viewportWidth, _headerHeight));
 
 			// Follows the rows sideways, and is clipped by its host so it cannot spill into the gutter.
 			_headerRow.Arrange(new Rectangle(-_horizontalOffset, 0,
-				Math.Max(_totalColumnWidth, viewportWidth), _headerHeight));
+				Math.Max(_totalColumnWidth, viewportWidth), inner));
 
 			return _headerHeight;
 		}

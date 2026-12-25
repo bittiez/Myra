@@ -93,7 +93,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private IBrush? _rowHoverBackground;
 		private IBrush? _selectionBackground;
 		private IBrush? _selectionHoverBackground;
-		private int _defaultRowHeight = 20;
 
 		/// <summary>
 		/// Row count the last layout pass bound against. Distinct from <see cref="RowCount"/>, which is
@@ -297,37 +296,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		public int PoolSize => _pool.Count;
 
-		/// <summary>Brush behind every other row, or null for no banding.</summary>
-		public IBrush? AlternateRowBackground
-		{
-			get => _alternateRowBackground;
-			set => SetRowBrush(ref _alternateRowBackground, value);
-		}
-
-		/// <summary>Brush behind an unselected row under the mouse, or null for no hover highlight.</summary>
-		public IBrush? RowHoverBackground
-		{
-			get => _rowHoverBackground;
-			set => SetRowBrush(ref _rowHoverBackground, value);
-		}
-
-		/// <summary>Brush behind a selected row.</summary>
-		public IBrush? SelectionBackground
-		{
-			get => _selectionBackground;
-			set => SetRowBrush(ref _selectionBackground, value);
-		}
-
-		/// <summary>
-		/// Brush behind a selected row under the mouse. Null falls back to
-		/// <see cref="SelectionBackground"/>, so hovering a selected row never makes it look unselected.
-		/// </summary>
-		public IBrush? SelectionHoverBackground
-		{
-			get => _selectionHoverBackground;
-			set => SetRowBrush(ref _selectionHoverBackground, value);
-		}
-
 		/// <summary>
 		/// True while the source has a query-level operation in flight. Forwarded so a consumer never has
 		/// to reach through to the source for UI-facing state.
@@ -397,6 +365,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			Columns.CollectionChanged += OnColumnsChanged;
 			Sort.CollectionChanged += OnSortCollectionChanged;
+
+			// Brushes are pushed onto the rows at bind time, so a style changed later needs a pass to
+			// reach them. Padding and text reach the cells only when those are built.
+			RowStyle.Changed += InvalidateArrange;
+			ColumnStyle.Changed += OnCellStyleChanged;
+			HeaderStyle.Changed += OnHeaderStyleChanged;
 
 			SetStyle(stylesheet, styleName);
 			RebuildExtentMap();
@@ -587,24 +561,20 @@ namespace Myra.Graphics2D.UI.Virtualization
 				_scrollBars.ApplyStyle(tableStyle.ScrollStyle);
 			}
 
-			_headerStyle = tableStyle.HeaderStyle;
-			_selectionCheckStyle = tableStyle.SelectionCheckStyle;
-			DropIndicatorBrush = tableStyle.DropIndicatorBrush;
-			DraggedColumnBrush = tableStyle.DraggedColumnBrush;
-			FocusedRowBorder = tableStyle.FocusedRowBorder;
-			GridLines.CopyFrom(tableStyle.GridLines);
+			RowStyle.CopyFrom(tableStyle.RowStyle);
+			ColumnStyle.CopyFrom(tableStyle.ColumnStyle);
+			HeaderStyle.CopyFrom(tableStyle.HeaderStyle);
 
-			// The style carries the header font, and the reserve is a glyph width in that font.
-			_markerReserve = -1;
-			HeaderBackground = tableStyle.HeaderBackground;
+			_selectionCheckStyle = tableStyle.SelectionCheckStyle;
+			DropIndicator = tableStyle.DropIndicator;
+			DraggedColumn = tableStyle.DraggedColumn;
 			OverlayBackground = tableStyle.OverlayBackground;
 			BusyBackground = tableStyle.BusyBackground;
+
+			// The style carries the header font, and the marker reserve is a glyph width in that font.
+			_markerReserve = -1;
 			_headerHeight = 0;
-			AlternateRowBackground = tableStyle.AlternateRowBackground;
-			RowHoverBackground = tableStyle.RowHoverBackground;
-			SelectionBackground = tableStyle.SelectionBackground;
-			SelectionHoverBackground = tableStyle.SelectionHoverBackground;
-			_defaultRowHeight = tableStyle.DefaultRowHeight > 0 ? tableStyle.DefaultRowHeight : 1;
+			_cellsDirty = true;
 
 			RebuildExtentMap();
 			_sampleDirty = true;

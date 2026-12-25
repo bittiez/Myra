@@ -25,7 +25,7 @@
     <Compile Include="SearchStrategyTests.cs" />
     <Compile Include="Virtualization\VirtualTableSelectionColumnTests.cs" />
     <Compile Include="Virtualization\VirtualTableReorderTests.cs" />
-    <Compile Include="Virtualization\VirtualTableGridLinesTests.cs" />
+    <Compile Include="Virtualization\VirtualTableStylingTests.cs" />
     <Compile Include="Virtualization\VirtualTableKeyboardTests.cs" />
     <Compile Include="Virtualization\VirtualTableCursorTests.cs" />
     <Compile Include="Virtualization\ExtentMapTests.cs" />

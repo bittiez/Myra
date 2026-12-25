@@ -49,17 +49,14 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		public bool IsReorderingColumn => IsArmedColumnGrabbed();
 
-		/// <summary>Brush for the line marking where a dragged column would land, or null to draw none.</summary>
-		public IBrush? DropIndicatorBrush { get; set; }
-
-		/// <summary>Width of that line, in pixels.</summary>
-		public int DropIndicatorWidthPx { get; set; } = 2;
+		/// <summary>Line marking where a dragged column would land, or null to draw none.</summary>
+		public LineStyle? DropIndicator { get; set; }
 
 		/// <summary>
 		/// Brush laid over the column a drag has hold of, or null to draw none. Translucent is the point -
 		/// it sits on top of the column's own cells.
 		/// </summary>
-		public IBrush? DraggedColumnBrush { get; set; }
+		public IBrush? DraggedColumn { get; set; }
 
 		/// <summary>
 		/// How long a press must be held before it takes hold of the column under it.
@@ -293,25 +290,25 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			var bounds = ActualBounds;
 
-			if (DraggedColumnBrush != null && IsArmedColumnGrabbed())
+			if (DraggedColumn != null && IsArmedColumnGrabbed())
 			{
 				var slice = ColumnSlice(_reorderColumn!.Value);
 
-				DraggedColumnBrush.Draw(
+				DraggedColumn.Draw(
 					context,
 					new Rectangle(bounds.X + slice.X, bounds.Y, slice.Y, bounds.Height),
 					Color.White * context.Opacity);
 			}
 
-			if (!_reorderActive || _reorderTarget < 0 || DropIndicatorBrush == null)
+			if (!_reorderActive || _reorderTarget < 0 || DropIndicator is not { } indicator)
 			{
 				return;
 			}
 
-			var width = Math.Max(1, DropIndicatorWidthPx);
+			var width = Math.Max(1, indicator.Thickness);
 			var x = bounds.X + BoundaryPosition(_reorderTarget) - width / 2;
 
-			DropIndicatorBrush.Draw(
+			indicator.Brush?.Draw(
 				context,
 				new Rectangle(x, bounds.Y, width, bounds.Height),
 				Color.White * context.Opacity);

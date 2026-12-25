@@ -253,7 +253,7 @@ namespace Myra.Tests.Virtualization
 		public void TheGrabbedColumnIsMarkedOnAHeldPress()
 		{
 			var table = MakeTable(out var desktop);
-			table.DraggedColumnBrush = new SolidBrush(Color.Lime);
+			table.DraggedColumn = new SolidBrush(Color.Lime);
 			table.ReorderGrabDelay = TimeSpan.Zero;
 
 			Assert.AreEqual(0, MarkedColumns(desktop), "nothing is grabbed, so nothing is marked");
@@ -278,7 +278,7 @@ namespace Myra.Tests.Virtualization
 		public void TheMarkWaitsForTheHoldToElapse()
 		{
 			var table = MakeTable(out var desktop);
-			table.DraggedColumnBrush = new SolidBrush(Color.Lime);
+			table.DraggedColumn = new SolidBrush(Color.Lime);
 			table.ReorderGrabDelay = TimeSpan.FromMinutes(1);
 
 			var centre = HeaderCentre(table, "B");
@@ -301,7 +301,7 @@ namespace Myra.Tests.Virtualization
 		public void AColumnThatCannotMoveIsNeverMarked()
 		{
 			var table = MakeTable(out var desktop);
-			table.DraggedColumnBrush = new SolidBrush(Color.Lime);
+			table.DraggedColumn = new SolidBrush(Color.Lime);
 			table.ReorderGrabDelay = TimeSpan.Zero;
 			table.ReorderableColumns = false;
 
@@ -487,7 +487,7 @@ namespace Myra.Tests.Virtualization
 		public void TheDropIndicatorPaintsAtTheTargetBoundary()
 		{
 			var table = MakeTable(out var desktop);
-			table.DropIndicatorBrush = new SolidBrush(Color.Red);
+			table.DropIndicator = new LineStyle(new SolidBrush(Color.Red), 2);
 
 			var from = HeaderCentre(table, "A");
 
