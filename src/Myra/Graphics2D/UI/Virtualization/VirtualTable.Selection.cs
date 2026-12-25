@@ -19,31 +19,14 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		#region Private members
 
+		/// <summary>Where the selection column sits once shown - always leading, never reordered.</summary>
+		private const int SelectionColumnSlot = 0;
+
 		/// <summary>
 		/// False when <see cref="_selectionKeys"/> lists what is selected, true when it lists exclusions
 		/// from everything. Inverting is what makes "select all" O(1) over a source that has loaded
 		/// almost none of its rows.
 		/// </summary>
-		/// <summary>
-		/// Brings the selection column in line with the policy, and repaints: the marks and the select-all
-		/// are shown per mode, and nothing else would tell them the mode had moved.
-		/// </summary>
-		private void OnRowSelectionChanged()
-		{
-			var wanted = RowSelection.ShowColumn;
-
-			if (wanted != (_selectionColumn != null))
-			{
-				_selectionColumn = wanted ? new SelectionColumn<T>() : null;
-				OnColumnSetChanged();
-			}
-
-			InvalidateArrange();
-		}
-
-		/// <summary>Where the selection column sits once shown - always leading, never reordered.</summary>
-		private const int SelectionColumnSlot = 0;
-
 		private bool _inverted;
 
 		private readonly HashSet<object> _selectionKeys = new HashSet<object>();
@@ -250,11 +233,22 @@ namespace Myra.Graphics2D.UI.Virtualization
 		}
 
 		/// <summary>
-		/// Applies a click to the selection. Called from the touch handler only once the scrollbars have
-		/// declined the touch, so dragging a thumb never also picks a row.
+		/// Brings the selection column in line with the policy, and repaints: the marks and the select-all
+		/// are shown per mode, and nothing else would tell them the mode had moved.
 		/// </summary>
-		/// <param name="args">The touch.</param>
-		/// <param name="localPoint">Touch position in the table's coordinates.</param>
+		private void OnRowSelectionChanged()
+		{
+			var wanted = RowSelection.ShowColumn;
+
+			if (wanted != (_selectionColumn != null))
+			{
+				_selectionColumn = wanted ? new SelectionColumn<T>(_selectionColumnWidth) : null;
+				OnColumnSetChanged();
+			}
+
+			InvalidateArrange();
+		}
+
 		/// <summary>
 		/// Pushes a row's membership into its check cell.
 		/// </summary>
@@ -273,7 +267,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			if (row.GetCell(SelectionColumnSlot) is SelectionCheckBox check)
 			{
-				check.ApplyCheckStyle(_selectionCheckStyle);
+				check.ApplyCheckStyle(_selectionCheckStyle, _partialCheckOpacity);
 				check.State = IsSelected(index) ? TableSelectionState.All : TableSelectionState.None;
 				check.Visible = RowSelection.Mode != TableSelectionMode.None;
 			}

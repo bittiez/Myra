@@ -12,9 +12,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 	// the top edge cannot be clicked through it.
 	partial class VirtualTable<T>
 	{
-		/// <summary>Gap between a header caption and its sort marker.</summary>
-		private const int MarkerSpacingPx = 5;
-
 		/// <summary>Sort state of an unsorted column, which no <see cref="MarkerKey"/> can collide with.</summary>
 		private const int UnsortedMarkerKey = 0;
 
@@ -34,12 +31,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private int[] _headerMarkerKeys = Array.Empty<int>();
 		private HorizontalStackPanel?[] _headerGroups = Array.Empty<HorizontalStackPanel?>();
 		private CheckButtonStyle? _selectionCheckStyle;
+		private float? _partialCheckOpacity;
+		private int _selectionColumnWidth = SelectionColumn<T>.DefaultWidth;
 		private Func<SortSpec<T>, int, Widget>? _sortMarkerFactory;
 
 		/// <summary>Cached <see cref="MarkerReserve"/>; negative when it has to be measured again.</summary>
 		private int _markerReserve = -1;
-		private string _ascendingMarker = "\u2191";
-		private string _descendingMarker = "\u2193";
 		private int _headerHeight;
 		private bool _showHeader = true;
 
@@ -75,59 +72,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// Columns that cannot be ordered never respond.
 		/// </summary>
 		public bool SortOnHeaderClick { get; set; } = true;
-
-		/// <summary>
-		/// Marker shown beside the header of the column sorted low to high. Ignored when
-		/// <see cref="SortMarkerFactory"/> is set.
-		/// </summary>
-		/// <remarks>
-		/// An arrow rather than a triangle. Myra's default font has no glyph for the small triangles
-		/// U+25B4/U+25BE - they measure as five pixels wide and draw nothing - and the display-sized
-		/// U+25B2/U+25BC pair is twice the ink of a capital letter. Verified by rendering each candidate
-		/// and counting pixels, since a measured width is no evidence that a glyph exists.
-		/// <para>
-		/// Only glyphs Myra's own font carries are safe here. A host whose font lacks them wants
-		/// <see cref="SortMarkerFactory"/> with a <see cref="SortMarkerWidget"/>, which draws rather than
-		/// types.
-		/// </para>
-		/// </remarks>
-		public string AscendingMarker
-		{
-			get => _ascendingMarker;
-
-			set
-			{
-				if (value == _ascendingMarker)
-				{
-					return;
-				}
-
-				_ascendingMarker = value;
-				_markerReserve = -1;
-				InvalidateMeasure();
-			}
-		}
-
-		/// <summary>
-		/// Marker shown beside the header of the column sorted high to low. Ignored when
-		/// <see cref="SortMarkerFactory"/> is set.
-		/// </summary>
-		public string DescendingMarker
-		{
-			get => _descendingMarker;
-
-			set
-			{
-				if (value == _descendingMarker)
-				{
-					return;
-				}
-
-				_descendingMarker = value;
-				_markerReserve = -1;
-				InvalidateMeasure();
-			}
-		}
 
 		/// <summary>
 		/// Builds the sort indicator for a sorted column, given its <see cref="SortSpec{T}"/> and its
@@ -298,11 +242,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 				// twice per pass, and Label dirties its measure cache on every text change.
 				var gauge = CreateDefaultMarker();
 				gauge.Visible = true;
-				gauge.Text = AscendingMarker;
+				gauge.Text = HeaderStyle.SortMarkerAscending;
 				var ascending = gauge.Measure(UnboundedMeasure).X;
-				gauge.Text = DescendingMarker;
+				gauge.Text = HeaderStyle.SortMarkerDescending;
 
-				_markerReserve = Math.Max(ascending, gauge.Measure(UnboundedMeasure).X) + MarkerSpacingPx;
+				_markerReserve = Math.Max(ascending, gauge.Measure(UnboundedMeasure).X) + HeaderStyle.SortMarkerSpacing;
 			}
 
 			return _markerReserve;
@@ -322,7 +266,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 				// The built-in glyph is one label for the column's lifetime; only its text changes.
 				((Label)marker).Text = rank < 0
 					? string.Empty
-					: Sort[rank].Descending ? DescendingMarker : AscendingMarker;
+					: Sort[rank].Descending ? HeaderStyle.SortMarkerDescending : HeaderStyle.SortMarkerAscending;
 
 				marker.Visible = rank >= 0;
 
@@ -349,7 +293,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="marker">The widget to install.</param>
 		private void ReplaceMarker(int index, Widget marker)
 		{
-			marker.Margin = new Thickness(MarkerSpacingPx, 0, 0, 0);
+			marker.Margin = new Thickness(HeaderStyle.SortMarkerSpacing, 0, 0, 0);
 			marker.VerticalAlignment = VerticalAlignment.Center;
 
 			var group = _headerGroups[index]!;
@@ -375,7 +319,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 				VerticalAlignment = VerticalAlignment.Center
 			};
 
-			check.ApplyCheckStyle(_selectionCheckStyle);
+			check.ApplyCheckStyle(_selectionCheckStyle, _partialCheckOpacity);
 			_headerChecks[index] = check;
 
 			var cell = new Panel { ClipToBounds = true, Padding = HeaderStyle.Padding };
@@ -475,7 +419,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			};
 
 			var marker = CreateDefaultMarker();
-			marker.Margin = new Thickness(MarkerSpacingPx, 0, 0, 0);
+			marker.Margin = new Thickness(HeaderStyle.SortMarkerSpacing, 0, 0, 0);
 			marker.VerticalAlignment = VerticalAlignment.Center;
 
 			if (HeaderStyle.TextStyle is { } headerText)

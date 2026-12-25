@@ -126,10 +126,53 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private void OnRowsAvailable(object? sender, EventArgs args) => _pagesPending = true;
 
 		/// <summary>
-		/// Applies everything the source has queued. Lives in render because that is the only per-frame
-		/// hook with no dirty check - an arrange-only drain would never run against an idle viewport.
+		/// Takes delivery of a pending view, if one is waiting.
 		/// </summary>
-		private void DrainMailbox()
+		/// <remarks>
+		/// Called from both ends of the frame. Render is the only per-frame hook with no dirty check, so an
+		/// arrange-only drain would never run against an idle viewport; but a source that rebuilds inline
+		/// serves its new view to whoever reads next, and an arrange running before the next render would
+		/// then lay the new rows out before anything had measured the change. Hence also at the top of
+		/// arrange, ahead of everything that pass replaces.
+		/// </remarks>
+		/// <param name="insideArrange">
+		/// True when called from the layout pass itself, which then applies whatever the drain changes -
+		/// so the drain must not also schedule a pass, leaving the table flagged for a bind it has had.
+		/// </param>
+		private void DrainPendingPages(bool insideArrange)
+		{
+			if (!_pagesPending)
+			{
+				return;
+			}
+
+			_pagesPending = false;
+			DrainMailbox(insideArrange);
+		}
+
+		/// <summary>
+		/// Records what this pass laid out, for the next drain to measure a change against.
+		/// </summary>
+		/// <remarks>
+		/// Taken at the end of a pass because that is when the view, the extent map and the rows on screen
+		/// are known to agree - which they no longer do once a source has rebuilt itself inline.
+		/// </remarks>
+		private void CaptureBaseline()
+		{
+			var source = _source;
+			var map = _virtualizer.ExtentMap;
+			var index = TopVisibleIndex();
+
+			_baseline = new ViewBaseline(
+				_boundRowCount,
+				new RowAnchor(
+					index,
+					index < 0 || source == null ? null : source.GetKey(index),
+					index < 0 || map == null ? 0 : _scrollOffset - map.OffsetOf(index)));
+		}
+
+		/// <summary>Applies everything the source has queued.</summary>
+		private void DrainMailbox(bool insideArrange)
 		{
 			var source = _source;
 			if (source == null)
@@ -139,18 +182,17 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			var anchoring = _suppressAnchorForVersion != QueryVersion;
 
-			var rowCountBefore = CurrentRowCount();
+			// Both from the last bind rather than read here, and for the same reason: a source that
+			// rebuilds inline can have swapped its view in already, in which case its count is the one
+			// after the change and the key at the anchor index belongs to whichever row took that place.
+			var rowCountBefore = _baseline.RowCount;
+			var anchor = _baseline.Anchor;
 
-			// Captured even when anchoring is suppressed: it is also how an insertion above the viewport
-			// is told from an append, which a count alone cannot distinguish.
-			var anchorIndex = TopVisibleIndex();
-			var anchorKey = anchorIndex < 0 ? null : source.GetKey(anchorIndex);
-			var anchorFraction = anchorIndex < 0 ? 0 : _scrollOffset - _virtualizer.ExtentMap!.OffsetOf(anchorIndex);
-
+			// Kept even when anchoring is suppressed: the anchor is also how an insertion above the
+			// viewport is told from an append, which a count alone cannot distinguish.
 			if (!anchoring)
 			{
-				anchorIndex = -1;
-				anchorKey = null;
+				anchor = RowAnchor.None;
 			}
 			var atFollowedEdge = IsAtFollowedEdge(out var stickToEnd);
 			var sticking = anchoring && IsSticking && atFollowedEdge;
@@ -183,7 +225,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_suppressAnchorForVersion = null;
 
 			var rowCountAfter = CurrentRowCount();
-			if (rowCountAfter > rowCountBefore && !InsertedAbove(source, anchorKey, anchorIndex))
+			if (rowCountAfter > rowCountBefore && !InsertedAbove(source, anchor.Key, anchor.Index))
 			{
 				RowsAppended?.Invoke(this, new RowsChangedEventArgs(rowCountBefore, rowCountAfter - rowCountBefore));
 			}
@@ -195,12 +237,16 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 			else
 			{
-				RestoreAnchor(anchorIndex, anchorKey, anchorFraction);
+				RestoreAnchor(anchor.Index, anchor.Key, anchor.Fraction);
 			}
 
 			// Never InvalidateMeasure here: that walks to the root every time a page lands, which is
 			// exactly the cascade the bind loop suppresses.
-			InvalidateArrange();
+			if (!insideArrange)
+			{
+				InvalidateArrange();
+			}
+
 			RowsLoaded?.Invoke(this, EventArgs.Empty);
 		}
 
@@ -272,5 +318,24 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_lastWindowLimit > 0 && start >= _lastWindowOffset && start < _lastWindowOffset + _lastWindowLimit;
 
 		#endregion
+
+		/// <summary>The row the view is pinned to while rows move around it.</summary>
+		/// <param name="Index">Where the row sat in the view, or -1 for no anchor.</param>
+		/// <param name="Key">Identity of the row, so it can be found again after a reorder.</param>
+		/// <param name="Fraction">Pixels the view was scrolled past the top of that row.</param>
+		private readonly record struct RowAnchor(int Index, object? Key, int Fraction)
+		{
+			/// <summary>No row to hold on to.</summary>
+			public static readonly RowAnchor None = new RowAnchor(-1, null, 0);
+		}
+
+		/// <summary>What one layout pass laid out, as the next drain's before-picture.</summary>
+		/// <param name="RowCount">Rows the pass bound against.</param>
+		/// <param name="Anchor">The row at the top of the viewport.</param>
+		private readonly record struct ViewBaseline(int RowCount, RowAnchor Anchor)
+		{
+			/// <summary>Before any pass has laid anything out.</summary>
+			public static readonly ViewBaseline Empty = new ViewBaseline(0, RowAnchor.None);
+		}
 	}
 }

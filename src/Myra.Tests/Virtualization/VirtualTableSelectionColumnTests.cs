@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using Myra.Graphics2D.UI.Styles;
 using Myra.Graphics2D.UI;
 using Myra.Graphics2D.UI.Virtualization;
 using NUnit.Framework;
@@ -250,6 +251,31 @@ namespace Myra.Tests.Virtualization
 			Assert.AreEqual(withColumn - 1, Header(table).Children.Count);
 			Assert.AreEqual("Name", ((Label)Header(table).GetCellForTest(0).Children[0].Children[0]).Text,
 				"the consumer's first column took the leading slot back");
+		}
+
+		/// <summary>
+		/// The column's width comes from the skin, which is the only place it can differ between a 1x and a
+		/// 2x stylesheet.
+		/// </summary>
+		[Test]
+		public void TheColumnIsAsWideAsTheSkinSaysItIs()
+		{
+			var original = Stylesheet.Current;
+
+			try
+			{
+				var skin = original.Clone();
+				skin.VirtualTableStyle.SelectionColumnWidth = 50;
+				Stylesheet.Current = skin;
+
+				var table = MakeTable(out _);
+
+				Assert.AreEqual(50, Header(table).GetCellForTest(0).ContainerBounds.Width);
+			}
+			finally
+			{
+				Stylesheet.Current = original;
+			}
 		}
 
 		/// <summary>Widths line up with the laid-out set, not with the consumer's collection.</summary>

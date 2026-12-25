@@ -16,11 +16,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 	/// <typeparam name="T">Row type.</typeparam>
 	internal sealed class SelectionColumn<T> : TableColumn<T>
 	{
-		/// <summary>Width that fits the skin's check art with room to click either side.</summary>
-		private const int DefaultWidthPx = 33;
+		/// <summary>Width that fits the default skin's check art with room to click either side.</summary>
+		public const int DefaultWidth = 33;
 
-		public SelectionColumn()
-			: base(string.Empty, ColumnSizing.Pixels(DefaultWidthPx), null)
+		/// <summary>Creates the column at a given width.</summary>
+		/// <param name="width">Column width in pixels, wide enough for the skin's check art.</param>
+		public SelectionColumn(int width)
+			: base(string.Empty, ColumnSizing.Pixels(width), null)
 		{
 			// The header here is a check box rather than a caption, so it belongs over the ones beneath it.
 			HeaderAlignment = null;

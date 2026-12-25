@@ -89,10 +89,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private DateTime? _busySince;
 
 		private Rectangle _viewportBounds;
-		private IBrush? _alternateRowBackground;
-		private IBrush? _rowHoverBackground;
-		private IBrush? _selectionBackground;
-		private IBrush? _selectionHoverBackground;
+
+		/// <summary>What the last layout pass laid out, for a drain to measure the next change against.</summary>
+		private ViewBaseline _baseline = ViewBaseline.Empty;
 
 		/// <summary>
 		/// Row count the last layout pass bound against. Distinct from <see cref="RowCount"/>, which is
@@ -456,6 +455,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			EnsureColumnArrays();
 
+			// Ahead of UpdateRowCounts, which is what replaces the count and extent the drain measures a
+			// change against. The scroll offset it may set is clamped later in this pass, against the new
+			// extent, so a stick takes hold without waiting for another.
+			DrainPendingPages(insideArrange: true);
+
 			// Before the bind loop, not after: a query version change has to reach the source while this
 			// pass can still read the result, or the pass renders the superseded view.
 			_source?.EnsureRows(BuildQuery());
@@ -478,18 +482,15 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				BindVisibleRows(viewportBounds);
 			}
+
+			CaptureBaseline();
 		}
 
 		/// <inheritdoc />
 		public override void InternalRender(RenderContext context)
 		{
 			UpdatePaging();
-
-			if (_pagesPending)
-			{
-				_pagesPending = false;
-				DrainMailbox();
-			}
+			DrainPendingPages(insideArrange: false);
 
 			base.InternalRender(context);
 
@@ -548,10 +549,33 @@ namespace Myra.Graphics2D.UI.Virtualization
 			HeaderStyle.CopyFrom(tableStyle.HeaderStyle);
 
 			_selectionCheckStyle = tableStyle.SelectionCheckStyle;
+			_partialCheckOpacity = tableStyle.PartialCheckOpacity;
 			DropIndicator = tableStyle.DropIndicator;
 			DraggedColumn = tableStyle.DraggedColumn;
 			OverlayBackground = tableStyle.OverlayBackground;
 			BusyBackground = tableStyle.BusyBackground;
+
+			// Left as they are when the skin is silent: a style that carries no value for these must not
+			// flatten a column to nothing or take the grab zone away.
+			if (tableStyle.ResizeHandleWidth is { } resizeHandle)
+			{
+				ResizeHandleWidth = resizeHandle;
+			}
+
+			if (tableStyle.MinColumnWidth is { } minimumColumn)
+			{
+				MinColumnWidth = minimumColumn;
+			}
+
+			if (tableStyle.SelectionColumnWidth is { } selectionWidth)
+			{
+				_selectionColumnWidth = selectionWidth;
+
+				if (_selectionColumn != null)
+				{
+					_selectionColumn.Sizing = ColumnSizing.Pixels(selectionWidth);
+				}
+			}
 
 			// The style carries the header font, and the marker reserve is a glyph width in that font.
 			_markerReserve = -1;

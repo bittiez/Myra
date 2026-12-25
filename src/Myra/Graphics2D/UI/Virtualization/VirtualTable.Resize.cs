@@ -23,7 +23,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		public bool ResizableColumns { get; set; } = true;
 
 		/// <summary>How close to a boundary counts as grabbing it.</summary>
-		public int ResizeHandlePx { get; set; } = 4;
+		public int ResizeHandleWidth { get; set; } = 4;
 
 		/// <summary>
 		/// Smallest width a drag may leave a column. Narrower than this and a column becomes impossible to
@@ -139,7 +139,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				boundary += _columnWidths[i];
 
-				if (Math.Abs(offset - boundary) <= ResizeHandlePx)
+				if (Math.Abs(offset - boundary) <= ResizeHandleWidth)
 				{
 					column = i;
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Myra.Graphics2D.UI.Virtualization;
 using NUnit.Framework;
 
@@ -155,26 +156,79 @@ namespace Myra.Tests.Virtualization
 		}
 
 		[Test]
-		public void TheMailboxIsAlwaysEmpty()
+		public void AnInlineRebuildIsPublishedLikeAnyOther()
 		{
 			var source = new InMemoryRowSource<Entry>(Rows(("a", 1)));
 			source.EnsureRows(Query(1));
 
-			Assert.IsFalse(source.TryDequeuePage(out _));
+			Assert.IsTrue(source.TryDequeuePage(out var page), "the table is told of every rebuild");
+			Assert.AreEqual(1, page.Rows.Length);
+			Assert.IsTrue(page.IsExhausted);
+			Assert.IsFalse(source.TryDequeuePage(out _), "delivery is taken once");
 		}
 
 		[Test]
-		public void SubscribingToRowsAvailableIsHarmless()
+		public void OnlyTheNewestRebuildIsKept()
+		{
+			var rows = Rows(("a", 1));
+			var source = new InMemoryRowSource<Entry>(rows);
+			source.EnsureRows(Query(1));
+
+			rows.Add(Columns.Row("b", 2));
+			source.Refresh();
+			rows.Add(Columns.Row("c", 3));
+			source.Refresh();
+
+			Assert.IsTrue(source.TryDequeuePage(out var page));
+			Assert.AreEqual(3, page.Rows.Length, "an undelivered view must not hold up the next one");
+			Assert.IsFalse(source.TryDequeuePage(out _));
+		}
+
+		/// <summary>
+		/// A burst of refreshes between two frames must cost one rebuild, not one each - the list is
+		/// unbounded, and a filter and sort of all of it is not something to repeat for nobody.
+		/// </summary>
+		[Test]
+		public void RefreshingSeveralTimesOverRebuildsOnce()
+		{
+			var rows = Rows(("a", 1), ("b", 2));
+			var reads = 0;
+			var source = new InMemoryRowSource<Entry>(rows)
+			{
+				Predicate = _ =>
+				{
+					reads++;
+
+					return true;
+				}
+			};
+
+			source.EnsureRows(Query(1));
+			Assert.IsTrue(source.TryDequeuePage(out _));
+			reads = 0;
+
+			source.Refresh();
+			source.Refresh();
+			source.Refresh();
+			Assert.AreEqual(0, reads, "nothing has needed the view yet");
+
+			Assert.IsTrue(source.TryDequeuePage(out _));
+			Assert.AreEqual(rows.Count, reads, "one pass over the list, not one per refresh");
+		}
+
+		[Test]
+		public void EveryRebuildSignalsThatAViewIsWaiting()
 		{
 			var source = new InMemoryRowSource<Entry>(Rows(("a", 1)));
-			EventHandler handler = (_, _) => Assert.Fail("RowsAvailable must never fire");
+			var signals = 0;
+			EventHandler handler = (_, _) => signals++;
 
 			source.RowsAvailable += handler;
 			source.EnsureRows(Query(1));
 			source.Refresh();
 			source.RowsAvailable -= handler;
 
-			Assert.Pass();
+			Assert.AreEqual(2, signals);
 		}
 
 		[Test]
@@ -530,6 +584,27 @@ namespace Myra.Tests.Virtualization
 			Assert.Throws<InvalidOperationException>(() => _ = source.LoadedCount);
 			Assert.Throws<InvalidOperationException>(() => _ = source.LoadedCount,
 				"a second read must not quietly fall back to the previous view");
+		}
+
+		[Test]
+		public void AThrowingAccessorOnThePoolSurfacesAsAFailedPage()
+		{
+			var rows = new List<Entry>();
+			for (var i = 0; i < 16; i++)
+			{
+				rows.Add(Columns.Row("row " + i, i));
+			}
+
+			var source = new InMemoryRowSource<Entry>(rows) { AsyncRebuildThreshold = 8 };
+			var waiting = new ManualResetEventSlim();
+			source.RowsAvailable += (_, _) => waiting.Set();
+
+			source.Predicate = _ => throw new InvalidOperationException("broken");
+
+			Assert.IsTrue(waiting.Wait(TimeSpan.FromSeconds(5)), "the rebuild should have reported in");
+			Assert.IsTrue(source.TryDequeuePage(out var page));
+			Assert.IsInstanceOf<InvalidOperationException>(page.Error);
+			Assert.IsFalse(source.IsBusy, "a failed rebuild is still a finished one");
 		}
 	}
 }

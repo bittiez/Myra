@@ -36,6 +36,42 @@ namespace Myra.Tests.Virtualization
 			Assert.AreEqual(style.HeaderStyle.Padding.Right, style.ColumnStyle.Padding.Right);
 		}
 
+		/// <summary>
+		/// The pixel values the skin carries, each of which has to differ between the 1x and 2x skins and
+		/// so cannot be a constant in the code.
+		/// </summary>
+		[Test]
+		public void TheDefaultSkinCarriesTheTablesPixelMetrics()
+		{
+			var style = Stylesheet.Current.VirtualTableStyle;
+
+			Assert.IsNotNull(style.SelectionColumnWidth);
+			Assert.IsNotNull(style.ResizeHandleWidth);
+			Assert.IsNotNull(style.MinColumnWidth);
+			Assert.IsNotNull(style.PartialCheckOpacity);
+
+			// A grouped value is built by the loader through its parameterless constructor, so a parameter
+			// default never applies: a skin that states the brush and not the thickness draws nothing.
+			Assert.IsNotNull(style.DropIndicator);
+			Assert.Greater(style.DropIndicator!.Value.Thickness, 0);
+			Assert.IsNotNull(style.DropIndicator!.Value.Brush);
+			Assert.Greater(style.HeaderStyle.SortMarkerSpacing, 0,
+					"a marker against the caption reads as part of it");
+			Assert.IsNotEmpty(style.HeaderStyle.SortMarkerAscending);
+			Assert.IsNotEmpty(style.HeaderStyle.SortMarkerDescending);
+		}
+
+		[Test]
+		public void CloningAStylesheetCarriesTheTablesPixelMetrics()
+		{
+			var clone = Stylesheet.Current.Clone().VirtualTableStyle;
+
+			Assert.AreEqual(Stylesheet.Current.VirtualTableStyle.SelectionColumnWidth, clone.SelectionColumnWidth);
+			Assert.AreEqual(Stylesheet.Current.VirtualTableStyle.MinColumnWidth, clone.MinColumnWidth);
+			Assert.AreEqual(Stylesheet.Current.VirtualTableStyle.HeaderStyle.SortMarkerSpacing,
+				clone.HeaderStyle.SortMarkerSpacing);
+		}
+
 		[Test]
 		public void CloningAStylesheetCarriesTheVirtualTableStyles()
 		{

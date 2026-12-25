@@ -34,6 +34,20 @@ namespace Myra.Graphics2D.UI.Styles
 		/// <summary>Behind the busy message, over the stale rows it covers.</summary>
 		public IBrush BusyBackground { get; set; }
 
+		/// <summary>Width of the selection column, wide enough for the check art to be clicked either side of.</summary>
+		public int? SelectionColumnWidth { get; set; }
+
+		/// <summary>
+		/// Opacity of the check mark on a partly selected scope, which is how it is told from a whole one.
+		/// </summary>
+		public float? PartialCheckOpacity { get; set; }
+
+		/// <summary>Grab zone either side of a column edge, for resizing it.</summary>
+		public int? ResizeHandleWidth { get; set; }
+
+		/// <summary>Narrowest a column is allowed to become, absent one of its own.</summary>
+		public int? MinColumnWidth { get; set; }
+
 		/// <summary>
 		/// Initializes a new instance of the <see cref="VirtualTableStyle"/> class.
 		/// </summary>
@@ -54,6 +68,10 @@ namespace Myra.Graphics2D.UI.Styles
 			DraggedColumn = style.DraggedColumn;
 			OverlayBackground = style.OverlayBackground;
 			BusyBackground = style.BusyBackground;
+			SelectionColumnWidth = style.SelectionColumnWidth;
+			PartialCheckOpacity = style.PartialCheckOpacity;
+			ResizeHandleWidth = style.ResizeHandleWidth;
+			MinColumnWidth = style.MinColumnWidth;
 
 			RowStyle = Copy(style.RowStyle);
 			ColumnStyle = Copy(style.ColumnStyle);

@@ -20,8 +20,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Stands in when no style has reached the widget, so an unstyled table still hit-tests.</summary>
 		private const int FallbackSizePx = 12;
 
+		/// <summary>Opacity of the tick under <see cref="TableSelectionState.Some"/>, absent a styled one.</summary>
+		private const float DefaultPartialOpacity = 0.45f;
+
 		private IImage? _uncheckedImage;
 		private IImage? _checkedImage;
+		private float _partialOpacity = DefaultPartialOpacity;
 
 		#endregion
 
@@ -29,12 +33,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		/// <summary>How much of the scope this box reports.</summary>
 		public TableSelectionState State { get; set; }
-
-		/// <summary>
-		/// Opacity of the tick under <see cref="TableSelectionState.Some"/>, which is how a partial
-		/// selection is told apart from a whole one without a third image.
-		/// </summary>
-		public float PartialOpacity { get; set; } = 0.45f;
 
 		#endregion
 
@@ -44,12 +42,17 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// Takes the check art from a style.
 		/// </summary>
 		/// <param name="style">Style to read, or null to fall back to the stylesheet's check box.</param>
-		public void ApplyCheckStyle(CheckButtonStyle? style)
+		/// <param name="partialOpacity">
+		/// Opacity of the tick under <see cref="TableSelectionState.Some"/>, which is how a partial
+		/// selection is told apart from a whole one without a third image. Null keeps the built-in value.
+		/// </param>
+		public void ApplyCheckStyle(CheckButtonStyle? style, float? partialOpacity)
 		{
 			var imageStyle = (style ?? Stylesheet.Current?.CheckBoxStyle)?.ImageStyle;
 
 			_uncheckedImage = imageStyle?.Image;
 			_checkedImage = imageStyle?.PressedImage;
+			_partialOpacity = partialOpacity ?? DefaultPartialOpacity;
 
 			InvalidateMeasure();
 		}
@@ -70,7 +73,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
-			var opacity = State == TableSelectionState.All ? 1f : PartialOpacity;
+			var opacity = State == TableSelectionState.All ? 1f : _partialOpacity;
 			_checkedImage?.Draw(context, bounds, Color.White * (context.Opacity * opacity));
 		}
 

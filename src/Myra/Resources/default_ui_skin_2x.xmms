@@ -108,13 +108,14 @@
     <ScrollViewerStyle HorizontalScrollBackground="scroll-horizontal" HorizontalScrollKnob="scroll-knob-horizontal" VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" />
   </ScrollViewerStyles>
   <VirtualTableStyles>
-    <VirtualTableStyle>
+    <VirtualTableStyle SelectionColumnWidth="66" PartialCheckOpacity="0.45" ResizeHandleWidth="8" MinColumnWidth="32">
+      <DropIndicator Brush="White" Thickness="4" />
       <ScrollStyle HorizontalScrollBackground="scroll-horizontal" HorizontalScrollKnob="scroll-knob-horizontal" VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" />
-      <RowStyle DefaultHeight="20" SelectedBackground="button-down" HoverBackground="button-over" />
-      <ColumnStyle Padding="6, 0, 6, 0">
+      <RowStyle DefaultHeight="40" SelectedBackground="button-down" HoverBackground="button-over" />
+      <ColumnStyle Padding="12, 0, 12, 0">
         <TextStyle TextColor="White" Font="default-font" />
       </ColumnStyle>
-      <HeaderStyle Background="button" Padding="6, 1, 6, 1">
+      <HeaderStyle Background="button" Padding="12, 2, 12, 2" SortMarkerSpacing="10">
         <TextStyle TextColor="White" Font="default-font" />
       </HeaderStyle>
     </VirtualTableStyle>

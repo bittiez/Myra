@@ -254,8 +254,14 @@ namespace Myra.MML
 				}
 				else
 				{
-					// Writable property: create and assign new value
-					var newValue = ObjectCreator(property.PropertyType, child);
+					// Writable property: create and assign new value.
+					// Note - A nullable struct is created as the type it wraps - Activator hands back a null box for Nullable<T> itself,
+					// which there is nothing to load into.
+					var valueType = property.PropertyType;
+					if (valueType.IsNullable())
+						valueType = valueType.GetNullableType();
+
+					var newValue = ObjectCreator(valueType, child);
 					Load(newValue, child);
 					property.SetValue(obj, newValue);
 				}

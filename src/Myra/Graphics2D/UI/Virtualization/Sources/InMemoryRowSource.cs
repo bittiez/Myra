@@ -1,8 +1,8 @@
 #nullable enable
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Myra.Graphics2D.UI.Virtualization
@@ -15,9 +15,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 	/// indices every read member takes are view indices, not positions in the original list.
 	/// </para>
 	/// <para>
-	/// Past <see cref="AsyncRebuildThreshold"/> rows that view is rebuilt on the thread pool and delivered
-	/// through the mailbox, and reads keep serving the previous view meanwhile. Below it the rebuild
-	/// happens inline, where it is cheaper than a frame of overlay.
+	/// Every rebuild is delivered through the mailbox, so a table hears about a change the same way either
+	/// side of <see cref="AsyncRebuildThreshold"/>. Only where the work happens differs: past the threshold
+	/// on the thread pool, with reads serving the previous view until <see cref="TryDequeuePage"/> takes
+	/// delivery; below it on whichever of the next read or the next delivery comes first.
 	/// </para>
 	/// </summary>
 	/// <typeparam name="T">Row type the source supplies.</typeparam>
@@ -26,7 +27,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private static readonly Func<T, object> ReferenceKeySelector = static item => item!;
 
 		private readonly IList<T> _items;
-		private readonly ConcurrentQueue<Rebuilt> _mailbox = new ConcurrentQueue<Rebuilt>();
 
 		private Func<T, object> _keySelector = ReferenceKeySelector;
 		private Func<T, bool>? _predicate;
@@ -34,6 +34,19 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private T[] _view = Array.Empty<T>();
 		private Dictionary<object, int>? _keyIndex;
 		private bool _viewValid;
+
+		/// <summary>
+		/// A view the pool has finished, waiting to be taken delivery of. One slot rather than a queue:
+		/// every rebuild supersedes the last, so holding more than the newest would only pin dead copies.
+		/// </summary>
+		private Rebuilt? _pending;
+
+		/// <summary>
+		/// Whether an inline rebuild is still owed a delivery. The work itself is left to whichever of the
+		/// next read or the next delivery comes first, so a consumer that refreshes several times between
+		/// two frames pays for one rebuild rather than all of them.
+		/// </summary>
+		private bool _deliveryDue;
 
 		private FilterClause<T>? _filter;
 		private SortSpec<T>[] _sorts = Array.Empty<SortSpec<T>>();
@@ -50,7 +63,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		/// <remarks>
 		/// A threshold rather than always-async because a small rebuild finishes well inside a frame, and
-		/// going async for it would only flash a busy overlay for no reason.
+		/// going async for it would only flash a busy overlay for no reason. Purely a performance knob:
+		/// delivery does not change with it.
 		/// </remarks>
 		public int AsyncRebuildThreshold { get; set; } = 10_000;
 
@@ -107,7 +121,14 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <inheritdoc />
 		public bool IsBusy => _generationInFlight != 0;
 
-		/// <summary>Raised when a background rebuild has a view ready to swap in.</summary>
+		/// <summary>
+		/// Raised when a rebuilt view is waiting in the mailbox.
+		/// </summary>
+		/// <remarks>
+		/// Runs on whichever thread built it - the pool past <see cref="AsyncRebuildThreshold"/>, otherwise
+		/// the caller that mutated the source, which may be inside a layout pass. Signal only; do not touch
+		/// widgets from it.
+		/// </remarks>
 		public event EventHandler? RowsAvailable;
 
 		#endregion
@@ -190,38 +211,56 @@ namespace Myra.Graphics2D.UI.Virtualization
 		}
 
 		/// <summary>
-		/// Swaps in a view a background rebuild finished. Results from a superseded request are discarded.
+		/// Swaps in a rebuilt view. Results from a superseded request are discarded.
 		/// </summary>
 		/// <param name="page">The rebuilt view, as a single exhausted page.</param>
 		/// <returns>False when nothing is waiting.</returns>
 		public bool TryDequeuePage(out RowPage<T> page)
 		{
-			while (_mailbox.TryDequeue(out var rebuilt))
-			{
-				if (rebuilt.Generation != _generation)
-				{
-					continue;
-				}
+			var rebuilt = Interlocked.Exchange(ref _pending, null);
 
-				_view = rebuilt.View;
-				_viewValid = true;
-				_keyIndex = null;
+			if (rebuilt != null && rebuilt.Generation == _generation)
+			{
 				_generationInFlight = 0;
 
+				if (rebuilt.Error != null)
+				{
+					page = RowPage<T>.Failure(0, rebuilt.Error, _termsVersion);
+
+					return true;
+				}
+
+				Install(rebuilt.View);
 				page = new RowPage<T>(0, rebuilt.View, rebuilt.View.Length, true, _termsVersion);
 
 				return true;
 			}
 
-			page = default;
+			if (!_deliveryDue)
+			{
+				page = default;
 
-			return false;
+				return false;
+			}
+
+			// An inline rebuild owes a delivery, and may not have been built yet: the read here is what
+			// builds it. Cleared first, so a throwing accessor is not re-thrown at every later delivery.
+			_deliveryDue = false;
+			EnsureView();
+
+			page = new RowPage<T>(0, _view, _view.Length, true, _termsVersion);
+
+			return true;
 		}
 
 		/// <summary>
 		/// Re-reads the list. This is how a consumer reports that it added, removed or reordered rows -
 		/// nothing else notices, since the list is referenced rather than observed.
 		/// </summary>
+		/// <remarks>
+		/// Past <see cref="AsyncRebuildThreshold"/> rows the new view only reaches reads once
+		/// <see cref="TryDequeuePage"/> has taken delivery of it; below it the next read answers from it.
+		/// </remarks>
 		public void Refresh() => RequestRebuild();
 
 		/// <summary>
@@ -244,8 +283,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 		#region Private methods
 
 		/// <summary>
-		/// Marks the view stale and, past the threshold, dispatches the rebuild. Below it nothing is
-		/// dispatched and the next read rebuilds inline.
+		/// Marks a rebuild due and, past the threshold, dispatches it. Either way the table is signalled,
+		/// so it comes and takes delivery.
 		/// </summary>
 		private void RequestRebuild()
 		{
@@ -256,13 +295,16 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				_generationInFlight = 0;
 				_viewValid = false;
+				_deliveryDue = true;
+				RowsAvailable?.Invoke(this, EventArgs.Empty);
 
 				return;
 			}
 
-			// Everything the rebuild reads is captured here, on this thread. The list is the consumer's
-			// and they may add to it at any moment; the filter, sorts and predicate are all settable. A
-			// worker reading any of them live would tear.
+			// Everything the rebuild reads is captured here, on this thread, and only here - an inline
+			// rebuild reads it all live, on the thread that owns it. The list is the consumer's and they
+			// may add to it at any moment; the filter, sorts and predicate are all settable. A worker
+			// reading any of them live would tear.
 			var request = new Request(
 				SnapshotItems(),
 				_predicate,
@@ -271,19 +313,67 @@ namespace Myra.Graphics2D.UI.Virtualization
 				_generation);
 
 			_generationInFlight = _generation;
-
-			// The view is left alone, so reads keep serving the previous one until this lands.
 			_viewValid = true;
+
+			// This delivery stands in for any the inline path still owed: both would hand over a view of
+			// the same list under the same terms.
+			_deliveryDue = false;
 
 			Task.Run(() => RunRebuild(request));
 		}
 
+		/// <summary>Rebuilds on the thread pool and publishes the result, failure included.</summary>
 		private void RunRebuild(Request request)
 		{
-			var view = Sorted(Filtered(request), request.Sorts);
+			Rebuilt rebuilt;
 
-			_mailbox.Enqueue(new Rebuilt(request.Generation, view));
+			try
+			{
+				rebuilt = new Rebuilt(request.Generation, Sorted(Filtered(request), request.Sorts));
+			}
+			catch (Exception error)
+			{
+				// Nothing awaits this task, so an escaping exception would be dropped and the table left
+				// waiting on a view that is never coming. An inline rebuild needs none of this: it throws
+				// at whoever set the accessor that broke.
+				rebuilt = new Rebuilt(request.Generation, error);
+			}
+
+			Publish(rebuilt);
 			RowsAvailable?.Invoke(this, EventArgs.Empty);
+		}
+
+		/// <summary>
+		/// Puts a finished view in the mailbox, over one still waiting there.
+		/// </summary>
+		/// <remarks>
+		/// The generation test is what keeps a slow worker from overwriting a newer view with its own
+		/// stale one, which a plain assignment would do and the table could not detect.
+		/// </remarks>
+		private void Publish(Rebuilt rebuilt)
+		{
+			while (true)
+			{
+				var current = _pending;
+
+				if (current != null && current.Generation >= rebuilt.Generation)
+				{
+					return;
+				}
+
+				if (Interlocked.CompareExchange(ref _pending, rebuilt, current) == current)
+				{
+					return;
+				}
+			}
+		}
+
+		/// <summary>Makes a view the one reads answer from.</summary>
+		private void Install(T[] view)
+		{
+			_view = view;
+			_viewValid = true;
+			_keyIndex = null;
 		}
 
 		private T[] SnapshotItems()
@@ -310,7 +400,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			return copy;
 		}
 
-		/// <summary>Rebuilds the view inline if nothing has been dispatched to do it.</summary>
+		/// <summary>Rebuilds the view if one is due and nothing has built it yet.</summary>
 		private void EnsureView()
 		{
 			if (_viewValid)
@@ -320,11 +410,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			var request = new Request(SnapshotItems(), _predicate, _filter, _sorts, _generation);
 
-			// Assigned only on success: a throwing accessor should keep surfacing, not settle into
-			// silently serving the previous view.
-			_view = Sorted(Filtered(request), request.Sorts);
-			_viewValid = true;
-			_keyIndex = null;
+			// Installed only on success: a throwing accessor should keep surfacing, not settle into
+			// silently serving an empty view.
+			Install(Sorted(Filtered(request), request.Sorts));
 		}
 
 		private static T[] Filtered(Request request)
@@ -475,17 +563,26 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 		}
 
-		/// <summary>A finished view waiting to be swapped in.</summary>
-		private readonly struct Rebuilt
+		/// <summary>A finished rebuild waiting to be swapped in, or the exception that ended it.</summary>
+		private sealed class Rebuilt
 		{
 			public int Generation { get; }
 
 			public T[] View { get; }
 
+			public Exception? Error { get; }
+
 			public Rebuilt(int generation, T[] view)
 			{
 				Generation = generation;
 				View = view;
+			}
+
+			public Rebuilt(int generation, Exception error)
+			{
+				Generation = generation;
+				View = Array.Empty<T>();
+				Error = error;
 			}
 		}
 

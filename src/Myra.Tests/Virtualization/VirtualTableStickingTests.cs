@@ -500,5 +500,172 @@ namespace Myra.Tests.Virtualization
 		}
 
 		#endregion
+		#region In-memory source
+
+		private static List<Entry> SeedRows(int count)
+		{
+			var rows = new List<Entry>(count);
+			for (var i = 0; i < count; i++)
+			{
+				rows.Add(Columns.Row("row " + i, i));
+			}
+
+			return rows;
+		}
+
+		private static void Prepend(List<Entry> rows, int count)
+		{
+			for (var i = 0; i < count; i++)
+			{
+				rows.Insert(0, Columns.Row("prepended " + i, -1 - i));
+			}
+		}
+
+		private static void Append(List<Entry> rows, int count)
+		{
+			for (var i = 0; i < count; i++)
+			{
+				rows.Add(Columns.Row("appended " + i, 1000 + i));
+			}
+		}
+
+		/// <summary>
+		/// Builds a table over a list the test mutates directly. The row count stays well below
+		/// <see cref="InMemoryRowSource{T}.AsyncRebuildThreshold"/>, so every rebuild here is an inline one.
+		/// </summary>
+		private static VirtualTable<Entry> MakeInMemoryTable(List<Entry> rows, out Desktop desktop,
+			out InMemoryRowSource<Entry> source)
+		{
+			source = new InMemoryRowSource<Entry>(rows) { KeySelector = e => ((Entry)e).Name };
+
+			var table = new VirtualTable<Entry>
+			{
+				ShowHeader = false,
+				RowSizing = RowSizing.Pixels(RowHeight),
+				Overscan = 0,
+				Source = source
+			};
+			table.Columns.Add(TableColumn.Text<Entry>("Name", e => e.Name, ColumnSizing.Fill()));
+
+			var root = new Panel { Width = 300, Height = ViewportHeight };
+			root.Widgets.Add(table);
+
+			desktop = new Desktop
+			{
+				BoundsFetcher = () => new Rectangle(0, 0, 300, ViewportHeight),
+				Root = root
+			};
+
+			// Two passes to settle: assigning a source suppresses anchoring until that query's own rows
+			// have been taken delivery of.
+			desktop.Render();
+			desktop.Render();
+
+			return table;
+		}
+
+		[Test]
+		public void AnInlineRebuildFollowsTheEndEdge()
+		{
+			var rows = SeedRows(100);
+			var table = MakeInMemoryTable(rows, out var desktop, out var source);
+			table.StickEdges = StickEdges.End;
+			table.ScrollToEnd();
+			desktop.Render();
+
+			Append(rows, 20);
+			source.Refresh();
+
+			// Two passes: with nothing else dirty the drain happens in render, and the offset it sets is
+			// clamped by the pass that follows.
+			desktop.Render();
+			desktop.Render();
+
+			Assert.AreEqual(120 * RowHeight - ViewportHeight, table.ScrollOffset);
+		}
+
+		/// <summary>
+		/// The same append with a layout pass already due. An inline rebuild hands its view over on the
+		/// thread that mutated the list, so the arrange that runs before the next render would otherwise
+		/// lay the new rows out first and leave nothing at the edge to follow.
+		/// </summary>
+		[Test]
+		public void AnInlineRebuildFollowsTheEndEdgeWithALayoutPassDue()
+		{
+			var rows = SeedRows(100);
+			var table = MakeInMemoryTable(rows, out var desktop, out var source);
+			table.StickEdges = StickEdges.End;
+			table.ScrollToEnd();
+			desktop.Render();
+
+			Append(rows, 20);
+			source.Refresh();
+			table.InvalidateArrange();
+			desktop.Render();
+
+			Assert.AreEqual(120 * RowHeight - ViewportHeight, table.ScrollOffset);
+		}
+
+		[Test]
+		public void AnInlineRebuildKeepsTheTopRowInPlace()
+		{
+			var rows = SeedRows(100);
+			var table = MakeInMemoryTable(rows, out var desktop, out var source);
+			table.SetScrollOffset(20 * RowHeight);
+			desktop.Render();
+			Assert.AreEqual("row 20", TopRowName(table));
+
+			Prepend(rows, 5);
+			source.Refresh();
+			desktop.Render();
+
+			Assert.AreEqual("row 20", TopRowName(table));
+			Assert.AreEqual(25 * RowHeight, table.ScrollOffset);
+		}
+
+		/// <summary>
+		/// A query version change suppresses anchoring until that version's rows land, and taking delivery
+		/// is what lifts it. An inline rebuild that never reported in would leave it suppressed for good.
+		/// </summary>
+		[Test]
+		public void AnInlineRebuildLiftsTheAnchorSuppressionASortImposes()
+		{
+			var rows = SeedRows(100);
+			var table = MakeInMemoryTable(rows, out var desktop, out var source);
+
+			table.Sort.Add(new SortSpec<Entry>(Columns.Level(), false));
+			desktop.Render();
+
+			table.SetScrollOffset(20 * RowHeight);
+			desktop.Render();
+			Assert.AreEqual("row 20", TopRowName(table));
+
+			Prepend(rows, 5);
+			source.Refresh();
+			desktop.Render();
+
+			Assert.AreEqual("row 20", TopRowName(table), "anchoring must be back after the sort's own rows");
+			Assert.AreEqual(25 * RowHeight, table.ScrollOffset);
+		}
+
+		[Test]
+		public void AnInlineRebuildRaisesRowsAppendedWithItsRange()
+		{
+			var rows = SeedRows(100);
+			var table = MakeInMemoryTable(rows, out var desktop, out var source);
+
+			RowsChangedEventArgs reported = null;
+			table.RowsAppended += (_, args) => reported = args;
+
+			Append(rows, 20);
+			source.Refresh();
+			desktop.Render();
+
+			Assert.IsNotNull(reported);
+			Assert.AreEqual(100, reported.Start);
+			Assert.AreEqual(20, reported.Count);
+		}
+
+		#endregion
 	}
 }

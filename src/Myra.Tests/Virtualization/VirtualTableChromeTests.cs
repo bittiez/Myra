@@ -232,12 +232,12 @@ namespace Myra.Tests.Virtualization
 			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], false));
 			desktop.Render();
 			Assert.AreEqual("Level", Caption(table, 1).Text, "the caption is never rewritten");
-			Assert.AreEqual(table.AscendingMarker, GlyphMarker(table, 1).Text);
+			Assert.AreEqual(table.HeaderStyle.SortMarkerAscending, GlyphMarker(table, 1).Text);
 
 			table.Sort.Clear();
 			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
 			desktop.Render();
-			Assert.AreEqual(table.DescendingMarker, GlyphMarker(table, 1).Text);
+			Assert.AreEqual(table.HeaderStyle.SortMarkerDescending, GlyphMarker(table, 1).Text);
 
 			table.Sort.Clear();
 			desktop.Render();
@@ -293,7 +293,7 @@ namespace Myra.Tests.Virtualization
 			table.Sort.Add(new SortSpec<Entry>(table.Columns[1], true));
 			desktop.Render();
 
-			Assert.AreEqual(table.DescendingMarker, GlyphMarker(table, 1).Text);
+			Assert.AreEqual(table.HeaderStyle.SortMarkerDescending, GlyphMarker(table, 1).Text);
 			Assert.Greater(Marker(table, 1).Bounds.Width, 0, "the marker must still be laid out");
 			Assert.IsNotNull(Caption(table, 1).MaxWidth, "the caption must be capped at what the marker leaves");
 			Assert.Less(Caption(table, 1).MaxWidth.Value, 24);
@@ -373,7 +373,7 @@ namespace Myra.Tests.Virtualization
 		/// It is a glyph, and a glyph the font does not carry still measures a few pixels of advance: it
 		/// lays out, clips and aligns correctly while drawing nothing, so every structural assertion above
 		/// passes with no indicator on screen. Only a readback tells the two apart, which is what pins
-		/// <see cref="VirtualTable{T}.AscendingMarker"/> to glyphs Myra's own font carries.
+		/// <see cref="TableHeaderStyle.SortMarkerAscending"/> to glyphs Myra's own font carries.
 		/// </remarks>
 		[Test]
 		public void TheDefaultSortMarkerIsVisibleInMyrasOwnFont()
@@ -565,7 +565,7 @@ namespace Myra.Tests.Virtualization
 			table.SortMarkerFactory = null;
 			desktop.Render();
 
-			Assert.AreEqual(table.DescendingMarker, GlyphMarker(table, 1).Text);
+			Assert.AreEqual(table.HeaderStyle.SortMarkerDescending, GlyphMarker(table, 1).Text);
 		}
 
 		/// <summary>
@@ -792,7 +792,7 @@ namespace Myra.Tests.Virtualization
 			{
 				if (index == column)
 				{
-					// Centre, not the left edge: a point within ResizeHandlePx of a boundary is a resize
+					// Centre, not the left edge: a point within ResizeHandleWidth of a boundary is a resize
 					// grab, not a header click.
 					return new Point(left + cell.ContainerBounds.Width / 2, cell.ContainerBounds.Height / 2);
 				}

@@ -11,6 +11,23 @@ namespace Myra.Graphics2D.UI.Virtualization
 	/// </summary>
 	public sealed class TableHeaderStyle
 	{
+		/// <summary>
+		/// Marker beside the header of a column sorted low to high.
+		/// </summary>
+		/// <remarks>
+		/// An arrow rather than a triangle. Myra's default font has no glyph for the small triangles
+		/// U+25B4/U+25BE - they measure as five pixels wide and draw nothing - and the display-sized
+		/// U+25B2/U+25BC pair is twice the ink of a capital letter. Verified by rendering each candidate
+		/// and counting pixels, since a measured width is no evidence that a glyph exists.
+		/// </remarks>
+		public const string DefaultSortMarkerAscending = "\u2191";
+
+		/// <summary>Marker beside the header of a column sorted high to low.</summary>
+		public const string DefaultSortMarkerDescending = "\u2193";
+
+		/// <summary>Gap between a header caption and its sort marker.</summary>
+		public const int DefaultSortMarkerSpacing = 5;
+
 		#region Public events
 
 		/// <summary>Raised whenever any value here changes, so the table can repaint.</summary>
@@ -26,6 +43,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private Thickness _margin = default;
 		private LineStyle? _columnSeparator;
 		private LineStyle? _separator;
+		private string _sortMarkerAscending = DefaultSortMarkerAscending;
+		private string _sortMarkerDescending = DefaultSortMarkerDescending;
+		private int _sortMarkerSpacing = DefaultSortMarkerSpacing;
 
 		#endregion
 
@@ -88,6 +108,42 @@ namespace Myra.Graphics2D.UI.Virtualization
 			set => Set(ref _separator, value);
 		}
 
+		/// <summary>
+		/// Text of the marker on a column sorted low to high. Ignored when
+		/// <see cref="VirtualTable{T}.SortMarkerFactory"/> is set.
+		/// </summary>
+		/// <remarks>
+		/// Styled rather than fixed because whether a glyph has any ink is a property of
+		/// <see cref="TextStyle"/>'s font - see <see cref="DefaultSortMarkerAscending"/>. A host whose font
+		/// carries neither arrow wants <see cref="VirtualTable{T}.SortMarkerFactory"/> with a
+		/// <see cref="SortMarkerWidget"/>, which draws rather than types.
+		/// </remarks>
+		public string SortMarkerAscending
+		{
+			get => _sortMarkerAscending;
+
+			set => Set(ref _sortMarkerAscending, value ?? DefaultSortMarkerAscending);
+		}
+
+		/// <summary>
+		/// Text of the marker on a column sorted high to low. Ignored when
+		/// <see cref="VirtualTable{T}.SortMarkerFactory"/> is set.
+		/// </summary>
+		public string SortMarkerDescending
+		{
+			get => _sortMarkerDescending;
+
+			set => Set(ref _sortMarkerDescending, value ?? DefaultSortMarkerDescending);
+		}
+
+		/// <summary>Gap between a header caption and its sort marker</summary>
+		public int SortMarkerSpacing
+		{
+			get => _sortMarkerSpacing;
+
+			set => Set(ref _sortMarkerSpacing, value);
+		}
+
 		#endregion
 
 		#region Public methods
@@ -103,9 +159,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 				Background = other?.Background;
 				TextStyle = other?.TextStyle;
 				Padding = other?.Padding ?? default;
-			Margin = other?.Margin ?? default;
+				Margin = other?.Margin ?? default;
 				ColumnSeparator = other?.ColumnSeparator;
 				Separator = other?.Separator;
+				SortMarkerAscending = other?.SortMarkerAscending ?? DefaultSortMarkerAscending;
+				SortMarkerDescending = other?.SortMarkerDescending ?? DefaultSortMarkerDescending;
+				SortMarkerSpacing = other?.SortMarkerSpacing ?? DefaultSortMarkerSpacing;
 			}
 			finally
 			{
