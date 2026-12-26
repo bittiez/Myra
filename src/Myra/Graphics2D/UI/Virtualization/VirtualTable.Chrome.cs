@@ -26,13 +26,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private Label?[] _headerCaptions = Array.Empty<Label?>();
 
 		/// <summary>The header's select-all box, at a selection column's slot and null everywhere else.</summary>
-		private SelectionCheckBox<T>?[] _headerChecks = Array.Empty<SelectionCheckBox<T>?>();
+		private TableCheckBox<T>?[] _headerChecks = Array.Empty<TableCheckBox<T>?>();
 		private Widget?[] _headerMarkers = Array.Empty<Widget?>();
 		private int[] _headerMarkerKeys = Array.Empty<int>();
 		private HorizontalStackPanel?[] _headerGroups = Array.Empty<HorizontalStackPanel?>();
-		private CheckButtonStyle? _selectionCheckStyle;
-		private float? _checkIndeterminateOpacity;
-		private IImage? _checkIndeterminateImage;
+		private TriStateCheckBoxStyle? _selectionCheckStyle;
 		private int _selectionColumnWidth = SelectionColumn<T>.DefaultWidth;
 		private Func<SortSpec<T>, int, Widget>? _sortMarkerFactory;
 
@@ -131,7 +129,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_headerMarkers = new Widget?[EffectiveColumnCount];
 			_headerMarkerKeys = new int[EffectiveColumnCount];
 			_headerGroups = new HorizontalStackPanel?[EffectiveColumnCount];
-			_headerChecks = new SelectionCheckBox<T>?[EffectiveColumnCount];
+			_headerChecks = new TableCheckBox<T>?[EffectiveColumnCount];
 
 			var cells = new Widget[EffectiveColumnCount];
 			for (var i = 0; i < cells.Length; i++)
@@ -339,9 +337,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// many rows match - "everything except these three" out of an unknown total. Reporting that as a
 		/// number would mean guessing, so the tooltip says so instead.
 		/// </remarks>
-		private void RefreshHeaderCheck(SelectionCheckBox<T> check)
+		private void RefreshHeaderCheck(TableCheckBox<T> check)
 		{
-			check.Apply(new TableCheckContext<T>(TableCheckKind.SelectAll, State, -1, default, false));
+			check.Bind(new TableCheckContext<T>(TableCheckKind.SelectAll, State, -1, default, false));
 			check.Visible = RowSelection.Mode == TableSelectionMode.Multi;
 
 			var count = SelectedCount();

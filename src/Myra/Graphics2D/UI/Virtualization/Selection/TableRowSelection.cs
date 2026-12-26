@@ -24,7 +24,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private bool _showColumn;
 		private bool _clickDeselects;
 		private bool _clearOnEscape = true;
-		private Func<TableCheckKind, SelectionCheckBox<T>>? _checkFactory;
+		private Func<TableCheckKind, TableCheckBox<T>>? _checkFactory;
 
 		#endregion
 
@@ -91,10 +91,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <remarks>
 		/// Called once per pooled cell and once for the header, not per row: a row's box is recycled like
 		/// any other cell, and what changes as it scrolls is pushed through
-		/// <see cref="SelectionCheckBox{T}.Apply"/>. A factory that built per row would allocate a widget
+		/// <see cref="TableCheckBox{T}.Bind"/>. A factory that built per row would allocate a widget
 		/// for every row brought into view.
 		/// </remarks>
-		public Func<TableCheckKind, SelectionCheckBox<T>>? CheckFactory
+		public Func<TableCheckKind, TableCheckBox<T>>? CheckFactory
 		{
 			get => _checkFactory;
 

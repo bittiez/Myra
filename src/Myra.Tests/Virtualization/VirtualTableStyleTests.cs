@@ -48,7 +48,6 @@ namespace Myra.Tests.Virtualization
 			Assert.IsNotNull(style.SelectionColumnWidth);
 			Assert.IsNotNull(style.ResizeHandleWidth);
 			Assert.IsNotNull(style.MinColumnWidth);
-			Assert.IsNotNull(style.CheckIndeterminateOpacity);
 
 			// A grouped value is built by the loader through its parameterless constructor, so a parameter
 			// default never applies: a skin that states the brush and not the thickness draws nothing.
@@ -59,6 +58,19 @@ namespace Myra.Tests.Virtualization
 					"a marker against the caption reads as part of it");
 			Assert.IsNotEmpty(style.HeaderStyle.SortMarkerAscending);
 			Assert.IsNotEmpty(style.HeaderStyle.SortMarkerDescending);
+		}
+
+		/// <summary>
+		/// The table's check override speaks the widget's own style, so a skin that differentiates table
+		/// boxes says it in the same words the widget reads everywhere else.
+		/// </summary>
+		[Test]
+		public void TheTablesCheckOverrideIsTheBoxesOwnStyle()
+		{
+			var table = Stylesheet.Current.VirtualTableStyle;
+
+			Assert.IsNotNull(Stylesheet.Current.TriStateCheckBoxStyle, "the skin carries no style for the box");
+			Assert.IsNull(table.SelectionCheckStyle, "nothing overrides it by default");
 		}
 
 		[Test]

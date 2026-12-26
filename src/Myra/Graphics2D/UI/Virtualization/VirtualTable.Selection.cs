@@ -265,26 +265,17 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <exception cref="InvalidOperationException">
 		/// <see cref="TableRowSelection{T}.CheckFactory"/> returned null.
 		/// </exception>
-		private SelectionCheckBox<T> CreateCheck(TableCheckKind kind)
+		private TableCheckBox<T> CreateCheck(TableCheckKind kind)
 		{
 			var factory = RowSelection.CheckFactory;
 			var check = factory == null
-				? new SelectionCheckBox<T>()
+				? new TableCheckBox<T>()
 				: factory(kind) ?? throw new InvalidOperationException("CheckFactory returned null.");
 
 			// The column is the hit target, not the box - see TableRowSelection.ShowColumn - so a box that
 			// toggled itself would act on the same click the table is already handling.
 			check.ToggleOnClick = false;
-			check.TakeMissingArtFrom(_selectionCheckStyle);
-
-			// Only what the skin actually says: the box ships with a working third state of its own, and
-			// a style silent about it must not flatten that to nothing.
-			if (_checkIndeterminateOpacity is { } opacity)
-			{
-				check.IndeterminateOpacity = opacity;
-			}
-
-			check.IndeterminateImage ??= _checkIndeterminateImage;
+			check.TakeArtFrom(_selectionCheckStyle);
 
 			return check;
 		}
@@ -305,9 +296,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
-			if (row.GetCell(SelectionColumnSlot) is SelectionCheckBox<T> check)
+			if (row.GetCell(SelectionColumnSlot) is TableCheckBox<T> check)
 			{
-				check.Apply(new TableCheckContext<T>(
+				check.Bind(new TableCheckContext<T>(
 					TableCheckKind.Row,
 					IsSelected(index) ? TableSelectionState.All : TableSelectionState.None,
 					index,

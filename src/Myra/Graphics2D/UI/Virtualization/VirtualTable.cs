@@ -553,8 +553,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 			HeaderStyle.CopyFrom(tableStyle.HeaderStyle);
 
 			_selectionCheckStyle = tableStyle.SelectionCheckStyle;
-			_checkIndeterminateOpacity = tableStyle.CheckIndeterminateOpacity;
-			_checkIndeterminateImage = tableStyle.CheckIndeterminateImage;
 			DropIndicator = tableStyle.DropIndicator;
 			DraggedColumn = tableStyle.DraggedColumn;
 			OverlayBackground = tableStyle.OverlayBackground;

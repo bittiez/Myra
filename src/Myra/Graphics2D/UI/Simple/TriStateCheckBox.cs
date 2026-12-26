@@ -159,6 +159,14 @@ namespace Myra.Graphics2D.UI
 		public TriStateCheckBox(Stylesheet stylesheet, string styleName = Stylesheet.DefaultStyleName)
 		{
 			SetStyle(stylesheet, styleName);
+
+			// Only where the skin has nothing for this widget: one written before it existed still
+			// produces a box that looks like every other check box in it, under the same style name.
+			if (stylesheet != null && !stylesheet.TriStateCheckBoxStyles.ContainsKey(styleName))
+			{
+				stylesheet.CheckBoxStyles.TryGetValue(styleName, out var checkBox);
+				TakeArtFrom(checkBox ?? stylesheet.CheckBoxStyle);
+			}
 		}
 
 		/// <summary>Creates a box styled from the current stylesheet.</summary>
@@ -215,15 +223,10 @@ namespace Myra.Graphics2D.UI
 		#region Protected methods
 
 		/// <inheritdoc />
-		/// <remarks>
-		///     Art it already has is kept: a style is where a box's look starts, not what it is held to, and
-		///     a host may hand one its own art after building it.
-		/// </remarks>
 		protected override void ApplyStyle(WidgetStyle style)
 		{
 			base.ApplyStyle(style);
-
-			TakeMissingArtFrom(style as CheckButtonStyle);
+			TakeArtFrom(style as TriStateCheckBoxStyle);
 		}
 
 		/// <inheritdoc />
@@ -250,18 +253,44 @@ namespace Myra.Graphics2D.UI
 		#region Internal methods
 
 		/// <inheritdoc />
-		internal override IDictionary GetStylesDictionary(Stylesheet stylesheet) => stylesheet.CheckBoxStyles;
+		internal override IDictionary GetStylesDictionary(Stylesheet stylesheet) =>
+			stylesheet.TriStateCheckBoxStyles;
+
+		/// <inheritdoc />
+		/// <remarks>A skin saying nothing about this widget is answered by its check box style.</remarks>
+		internal override bool CanStyleBeNull => true;
 
 		/// <summary>
-		///     Fills in whatever art the box has not been given.
+		/// Takes the art a two-state check box wears, for a skin carrying no style of this widget's own.
 		/// </summary>
 		/// <param name="style">Style to read, or null for the stylesheet's own check box.</param>
 		/// <remarks>
-		///     The frame is a background in Myra's own check box style and an image in others, so both are
-		///     taken. The hover state comes with it: <see cref="Widget" /> swaps to
-		///     <see cref="Widget.OverBackground" /> on its own while the mouse is inside.
+		/// The frame is a background in Myra's check box style and an image in others, so both are taken.
+		/// The hover state comes with it: <see cref="Widget"/> swaps to
+		/// <see cref="Widget.OverBackground"/> on its own while the mouse is inside. A check box has no
+		/// third state, so that one is left to <see cref="IndeterminateOpacity"/>.
 		/// </remarks>
-		internal void TakeMissingArtFrom(CheckButtonStyle? style)
+		/// <summary>Takes the art this widget's own style carries.</summary>
+		/// <param name="style">Style to read. Null leaves the box as it is.</param>
+		internal void TakeArtFrom(TriStateCheckBoxStyle? style)
+		{
+			if (style == null)
+			{
+				return;
+			}
+
+			UncheckedImage = style.UncheckedImage;
+			OverImage = style.OverImage;
+			CheckedImage = style.CheckedImage;
+			IndeterminateImage = style.IndeterminateImage;
+
+			if (style.IndeterminateOpacity is { } opacity)
+			{
+				IndeterminateOpacity = opacity;
+			}
+		}
+
+		internal void TakeArtFrom(CheckButtonStyle? style)
 		{
 			var imageStyle = (style ?? Stylesheet.Current?.CheckBoxStyle)?.ImageStyle;
 			if (imageStyle == null)
@@ -269,11 +298,11 @@ namespace Myra.Graphics2D.UI
 				return;
 			}
 
-			UncheckedImage ??= imageStyle.Image;
-			OverImage ??= imageStyle.OverImage;
-			CheckedImage ??= imageStyle.PressedImage;
-			Background ??= imageStyle.Background;
-			OverBackground ??= imageStyle.OverBackground;
+			UncheckedImage = imageStyle.Image;
+			OverImage = imageStyle.OverImage;
+			CheckedImage = imageStyle.PressedImage;
+			Background = imageStyle.Background;
+			OverBackground = imageStyle.OverBackground;
 		}
 
 		#endregion

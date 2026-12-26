@@ -20,12 +20,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Width that fits the default skin's check art with room to click either side.</summary>
 		public const int DefaultWidth = 33;
 
-		private readonly Func<SelectionCheckBox<T>> _createCheck;
+		private readonly Func<TableCheckBox<T>> _createCheck;
 
 		/// <summary>Creates the column at a given width.</summary>
 		/// <param name="width">Column width in pixels, wide enough for the skin's check art.</param>
 		/// <param name="createCheck">Builds one row's box.</param>
-		public SelectionColumn(int width, Func<SelectionCheckBox<T>> createCheck)
+		public SelectionColumn(int width, Func<TableCheckBox<T>> createCheck)
 			: base(string.Empty, ColumnSizing.Pixels(width), null)
 		{
 			_createCheck = createCheck ?? throw new ArgumentNullException(nameof(createCheck));

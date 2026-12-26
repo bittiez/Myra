@@ -135,26 +135,59 @@ namespace Myra.Tests
 		}
 
 		/// <summary>
-		/// A style fills gaps and nothing else: a host skins a box the moment it is handed one, and must
-		/// not take away art the box was built with.
+		/// The fallback keeps the style name it was asked for, rather than dropping to the default one.
 		/// </summary>
 		[Test]
-		public void AStyleOnlyFillsInWhatTheBoxIsMissing()
+		public void TheFallbackStaysOnTheNameItWasAskedFor()
 		{
-			var own = Art(Color.Lime);
-			var box = new TriStateCheckBox { CheckedImage = own };
+			var skin = Stylesheet.Current.Clone();
+			var named = Art(Color.Lime);
 
-			box.TakeMissingArtFrom(new CheckButtonStyle
+			skin.TriStateCheckBoxStyles.Clear();
+			skin.CheckBoxStyles["small"] = new CheckButtonStyle
 			{
-				ImageStyle = new ImageStyle
-				{
-					Image = Art(Color.Blue),
-					PressedImage = Art(Color.Red)
-				}
+				ImageStyle = new ImageStyle { PressedImage = named }
+			};
+
+			var box = new TriStateCheckBox(skin, "small");
+
+			Assert.AreSame(named, box.CheckedImage, "the box fell back to the default style instead");
+		}
+
+		/// <summary>Its own style is taken whole, states named for themselves.</summary>
+		[Test]
+		public void ItsOwnStyleIsTakenWhole()
+		{
+			var box = new TriStateCheckBox();
+			var dash = Art(Color.Lime);
+
+			box.TakeArtFrom(new TriStateCheckBoxStyle
+			{
+				UncheckedImage = Art(Color.Blue),
+				CheckedImage = Art(Color.Red),
+				IndeterminateImage = dash,
+				IndeterminateOpacity = 1f
 			});
 
-			Assert.AreSame(own, box.CheckedImage, "the style overwrote the box's own art");
-			Assert.IsNotNull(box.UncheckedImage, "the gap was not filled");
+			Assert.AreSame(dash, box.IndeterminateImage);
+			Assert.AreEqual(1f, box.IndeterminateOpacity);
+		}
+
+		/// <summary>
+		/// A skin with nothing to say about this widget hands over its check box art instead - one style
+		/// or the other, never a mixture.
+		/// </summary>
+		[Test]
+		public void ASkinWithoutOneLeavesTheBoxOnItsCheckBoxStyle()
+		{
+			var skin = Stylesheet.Current.Clone();
+			skin.TriStateCheckBoxStyles.Clear();
+
+			var box = new TriStateCheckBox(skin);
+			var checkBox = skin.CheckBoxStyle.ImageStyle;
+
+			Assert.AreSame(checkBox.PressedImage, box.CheckedImage);
+			Assert.AreSame(checkBox.Background, box.Background);
 		}
 
 		[Test]

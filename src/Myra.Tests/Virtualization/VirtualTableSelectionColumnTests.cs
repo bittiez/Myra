@@ -114,11 +114,11 @@ namespace Myra.Tests.Virtualization
 		}
 
 		/// <summary>The select-all box, which lives in the header's selection-column cell.</summary>
-		private static SelectionCheckBox<Entry> HeaderCheck(VirtualTable<Entry> table) =>
-			(SelectionCheckBox<Entry>)Header(table).GetCellForTest(0).Children[0];
+		private static TableCheckBox<Entry> HeaderCheck(VirtualTable<Entry> table) =>
+			(TableCheckBox<Entry>)Header(table).GetCellForTest(0).Children[0];
 
 		/// <summary>The mark in the pool slot showing <paramref name="index"/>.</summary>
-		private static SelectionCheckBox<Entry> RowCheck(VirtualTable<Entry> table, int index)
+		private static TableCheckBox<Entry> RowCheck(VirtualTable<Entry> table, int index)
 		{
 			var rows = new List<VirtualTableRow>();
 			Gather(table, rows);
@@ -127,7 +127,7 @@ namespace Myra.Tests.Virtualization
 			{
 				if (row is not VirtualTableHeaderRow && row.RowIndex == index)
 				{
-					return (SelectionCheckBox<Entry>)row.GetCell(0);
+					return (TableCheckBox<Entry>)row.GetCell(0);
 				}
 			}
 
@@ -205,7 +205,7 @@ namespace Myra.Tests.Virtualization
 					continue;
 				}
 
-				Assert.AreEqual(CheckState.Unchecked, ((SelectionCheckBox<Entry>)row.GetCell(0)).State,
+				Assert.AreEqual(CheckState.Unchecked, ((TableCheckBox<Entry>)row.GetCell(0)).State,
 					"a recycled slot kept the mark of the row it used to show");
 			}
 		}
@@ -527,16 +527,16 @@ namespace Myra.Tests.Virtualization
 		}
 
 		/// <summary>Records what the table pushed, and keeps the default behaviour underneath.</summary>
-		private sealed class ProbeCheck : SelectionCheckBox<Entry>
+		private sealed class ProbeCheck : TableCheckBox<Entry>
 		{
 			public TableCheckKind Kind { get; init; }
 
 			public TableCheckContext<Entry> Last { get; private set; }
 
-			public override void Apply(in TableCheckContext<Entry> context)
+			public override void Bind(in TableCheckContext<Entry> context)
 			{
 				Last = context;
-				base.Apply(context);
+				base.Bind(context);
 			}
 		}
 

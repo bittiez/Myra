@@ -147,6 +147,16 @@ namespace Myra.Graphics2D.UI.Styles
 		}
 
 		/// <summary>
+		/// Gets or sets the default style for three-state check box widgets.
+		/// </summary>
+		[XmlIgnore]
+		public TriStateCheckBoxStyle TriStateCheckBoxStyle
+		{
+			get => GetDefaultStyle(TriStateCheckBoxStyles);
+			set => SetDefaultStyle(TriStateCheckBoxStyles, value);
+		}
+
+		/// <summary>
 		/// Gets or sets the default style for radio button widgets.
 		/// </summary>
 		[XmlIgnore]
@@ -424,6 +434,12 @@ namespace Myra.Graphics2D.UI.Styles
 		public Dictionary<string, CheckButtonStyle> CheckBoxStyles { get; } = new Dictionary<string, CheckButtonStyle>();
 
 		/// <summary>
+		/// Gets the dictionary of named three-state check box styles, keyed by style identifier.
+		/// </summary>
+		public Dictionary<string, TriStateCheckBoxStyle> TriStateCheckBoxStyles { get; } =
+			new Dictionary<string, TriStateCheckBoxStyle>();
+
+		/// <summary>
 		/// Gets the dictionary of named radio button styles, keyed by style identifier.
 		/// </summary>
 		public Dictionary<string, CheckButtonStyle> RadioButtonStyles { get; } = new Dictionary<string, CheckButtonStyle>();
@@ -638,6 +654,7 @@ namespace Myra.Graphics2D.UI.Styles
 			CloneStylesTo(result, s => s.TextBoxStyles);
 			CloneStylesTo(result, s => s.ButtonStyles);
 			CloneStylesTo(result, s => s.CheckBoxStyles);
+			CloneStylesTo(result, s => s.TriStateCheckBoxStyles);
 			CloneStylesTo(result, s => s.RadioButtonStyles);
 			CloneStylesTo(result, s => s.SpinButtonStyles);
 			CloneStylesTo(result, s => s.ComboBoxStyles);

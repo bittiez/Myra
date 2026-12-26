@@ -21,6 +21,9 @@
       <ImageStyle PressedImage="vis-check-tick" Background="vis-check" OverBackground="vis-check-over" />
     </CheckButtonStyle>
   </CheckBoxStyles>
+  <TriStateCheckBoxStyles>
+    <TriStateCheckBoxStyle CheckedImage="vis-check-tick" Background="vis-check" OverBackground="vis-check-over" IndeterminateOpacity="0.45" />
+  </TriStateCheckBoxStyles>
   <RadioButtonStyles>
     <CheckButtonStyle>
       <ImageStyle Image="vis-radio-tick-disabled" PressedImage="vis-radio-tick" />
@@ -108,7 +111,7 @@
     <ScrollViewerStyle HorizontalScrollBackground="scroll-horizontal" HorizontalScrollKnob="scroll-knob-horizontal" VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" />
   </ScrollViewerStyles>
   <VirtualTableStyles>
-    <VirtualTableStyle SelectionColumnWidth="66" CheckIndeterminateOpacity="0.45" ResizeHandleWidth="8" MinColumnWidth="32">
+    <VirtualTableStyle SelectionColumnWidth="66" ResizeHandleWidth="8" MinColumnWidth="32">
       <DropIndicator Brush="White" Thickness="4" />
       <ScrollStyle HorizontalScrollBackground="scroll-horizontal" HorizontalScrollKnob="scroll-knob-horizontal" VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" />
       <RowStyle DefaultHeight="44" SelectedBackground="button-down" HoverBackground="button-over">
