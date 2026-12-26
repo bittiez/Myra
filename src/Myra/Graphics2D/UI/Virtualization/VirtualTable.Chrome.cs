@@ -339,7 +339,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </remarks>
 		private void RefreshHeaderCheck(TableCheckBox<T> check)
 		{
-			check.Bind(new TableCheckContext<T>(TableCheckKind.SelectAll, State, -1, default, false));
+			check.Bind(new TableCheckContext<T>(
+				TableCheckKind.SelectAll,
+				CheckStateOf(State),
+				-1, default,
+				false
+			));
 			check.Visible = RowSelection.Mode == TableSelectionMode.Multi;
 
 			var count = SelectedCount();

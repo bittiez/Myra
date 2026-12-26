@@ -16,7 +16,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 	/// What a selection box is being asked to show.
 	/// </summary>
 	/// <param name="Kind">Which box this is.</param>
-	/// <param name="State">How much of its scope is selected.</param>
+	/// <param name="State">What the box is to show.</param>
 	/// <param name="RowIndex">Row it belongs to, or -1 for the select-all.</param>
 	/// <param name="Item">The row itself, for a box that decorates from its contents.</param>
 	/// <param name="HasItem">
@@ -27,7 +27,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 	/// <typeparam name="T">Row type.</typeparam>
 	public readonly record struct TableCheckContext<T>(
 		TableCheckKind Kind,
-		TableSelectionState State,
+		CheckState State,
 		int RowIndex,
 		T? Item,
 		bool HasItem

@@ -22,17 +22,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// The table's to call, on every bind - which for a row means every time it is recycled into
 		/// view. Public only because an override has to be reachable from another assembly.
 		/// </remarks>
-		public virtual void Bind(in TableCheckContext<T> context) => State = ToCheckState(context.State);
-
-		/// <summary>Says a table's selection state in the box's own terms.</summary>
-		/// <param name="state">How much of the box's scope is selected.</param>
-		/// <returns>The state to draw.</returns>
-		private static CheckState ToCheckState(TableSelectionState state) =>
-			state switch
-			{
-				TableSelectionState.All => CheckState.Checked,
-				TableSelectionState.Some => CheckState.Indeterminate,
-				_ => CheckState.Unchecked
-			};
+		public virtual void Bind(in TableCheckContext<T> context) => State = context.State;
 	}
 }

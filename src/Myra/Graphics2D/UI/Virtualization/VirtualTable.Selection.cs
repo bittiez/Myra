@@ -256,6 +256,17 @@ namespace Myra.Graphics2D.UI.Virtualization
 			InvalidateArrange();
 		}
 
+		/// <summary>Says how much of a scope is selected in a check box's own terms.</summary>
+		/// <param name="state">How much of the scope is selected.</param>
+		/// <returns>The state a box showing that scope draws.</returns>
+		private static CheckState CheckStateOf(TableSelectionState state) =>
+			state switch
+			{
+				TableSelectionState.All => CheckState.Checked,
+				TableSelectionState.Some => CheckState.Indeterminate,
+				_ => CheckState.Unchecked
+			};
+
 		/// <summary>
 		/// Builds one selection box, the consumer's or the built-in one, and gives it the skin's check
 		/// style.
@@ -300,7 +311,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				check.Bind(new TableCheckContext<T>(
 					TableCheckKind.Row,
-					IsSelected(index) ? TableSelectionState.All : TableSelectionState.None,
+					IsSelected(index) ? CheckState.Checked : CheckState.Unchecked,
 					index,
 					item,
 					hasItem));
