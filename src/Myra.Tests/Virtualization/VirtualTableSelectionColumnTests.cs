@@ -63,7 +63,8 @@ namespace Myra.Tests.Virtualization
 			return rows;
 		}
 
-		private static VirtualTable<Entry> MakeTable(out Desktop desktop)
+		private static VirtualTable<Entry> MakeTable(out Desktop desktop,
+			Action<TableRowSelection<Entry>> configure = null)
 		{
 			var table = new VirtualTable<Entry>
 			{
@@ -73,6 +74,7 @@ namespace Myra.Tests.Virtualization
 				Source = new InMemoryRowSource<Entry>(MakeRows(RowCount))
 			};
 
+			configure?.Invoke(table.RowSelection);
 			table.RowSelection.ShowColumn = true;
 			table.Columns.Add(TableColumn.Text<Entry>("Name", e => e.Name, ColumnSizing.Fill()));
 			table.Columns.Add(TableColumn.Number<Entry, int>("Level", e => e.Level, ColumnSizing.Pixels(60)));
@@ -112,11 +114,11 @@ namespace Myra.Tests.Virtualization
 		}
 
 		/// <summary>The select-all box, which lives in the header's selection-column cell.</summary>
-		private static SelectionCheckBox HeaderCheck(VirtualTable<Entry> table) =>
-			(SelectionCheckBox)Header(table).GetCellForTest(0).Children[0];
+		private static SelectionCheckBox<Entry> HeaderCheck(VirtualTable<Entry> table) =>
+			(SelectionCheckBox<Entry>)Header(table).GetCellForTest(0).Children[0];
 
 		/// <summary>The mark in the pool slot showing <paramref name="index"/>.</summary>
-		private static SelectionCheckBox RowCheck(VirtualTable<Entry> table, int index)
+		private static SelectionCheckBox<Entry> RowCheck(VirtualTable<Entry> table, int index)
 		{
 			var rows = new List<VirtualTableRow>();
 			Gather(table, rows);
@@ -125,7 +127,7 @@ namespace Myra.Tests.Virtualization
 			{
 				if (row is not VirtualTableHeaderRow && row.RowIndex == index)
 				{
-					return (SelectionCheckBox)row.GetCell(0);
+					return (SelectionCheckBox<Entry>)row.GetCell(0);
 				}
 			}
 
@@ -136,19 +138,19 @@ namespace Myra.Tests.Virtualization
 		public void TheHeaderBoxFollowsTheSelectionThroughAllThreeStates()
 		{
 			var table = MakeTable(out var desktop);
-			Assert.AreEqual(TableSelectionState.None, HeaderCheck(table).State);
+			Assert.AreEqual(CheckState.Unchecked, HeaderCheck(table).State);
 
 			table.Select(3);
 			desktop.Render();
-			Assert.AreEqual(TableSelectionState.Some, HeaderCheck(table).State);
+			Assert.AreEqual(CheckState.Indeterminate, HeaderCheck(table).State);
 
 			table.SelectAll();
 			desktop.Render();
-			Assert.AreEqual(TableSelectionState.All, HeaderCheck(table).State);
+			Assert.AreEqual(CheckState.Checked, HeaderCheck(table).State);
 
 			table.ClearSelection();
 			desktop.Render();
-			Assert.AreEqual(TableSelectionState.None, HeaderCheck(table).State);
+			Assert.AreEqual(CheckState.Unchecked, HeaderCheck(table).State);
 		}
 
 		/// <summary>An inverted selection with exclusions is partial, not whole.</summary>
@@ -161,7 +163,7 @@ namespace Myra.Tests.Virtualization
 			table.Deselect(2);
 			desktop.Render();
 
-			Assert.AreEqual(TableSelectionState.Some, HeaderCheck(table).State);
+			Assert.AreEqual(CheckState.Indeterminate, HeaderCheck(table).State);
 		}
 
 		[Test]
@@ -172,8 +174,8 @@ namespace Myra.Tests.Virtualization
 			table.Select(1);
 			desktop.Render();
 
-			Assert.AreEqual(TableSelectionState.All, RowCheck(table, 1).State, "the selected row is marked");
-			Assert.AreEqual(TableSelectionState.None, RowCheck(table, 0).State, "its neighbour is not");
+			Assert.AreEqual(CheckState.Checked, RowCheck(table, 1).State, "the selected row is marked");
+			Assert.AreEqual(CheckState.Unchecked, RowCheck(table, 0).State, "its neighbour is not");
 		}
 
 		/// <summary>
@@ -187,7 +189,7 @@ namespace Myra.Tests.Virtualization
 
 			table.Select(0);
 			desktop.Render();
-			Assert.AreEqual(TableSelectionState.All, RowCheck(table, 0).State);
+			Assert.AreEqual(CheckState.Checked, RowCheck(table, 0).State);
 
 			table.ScrollToIndex(RowCount - 1);
 			desktop.Render();
@@ -203,7 +205,7 @@ namespace Myra.Tests.Virtualization
 					continue;
 				}
 
-				Assert.AreEqual(TableSelectionState.None, ((SelectionCheckBox)row.GetCell(0)).State,
+				Assert.AreEqual(CheckState.Unchecked, ((SelectionCheckBox<Entry>)row.GetCell(0)).State,
 					"a recycled slot kept the mark of the row it used to show");
 			}
 		}
@@ -447,6 +449,95 @@ namespace Myra.Tests.Virtualization
 
 			Assert.AreSame(style.Background, check.Background, "the frame is missing");
 			Assert.AreSame(style.OverBackground, check.OverBackground, "nothing would react to the pointer");
+		}
+
+		/// <summary>
+		/// A consumer's own box, built once per pooled cell and told what to show on every bind - so it
+		/// sees the row it is marking, and sees it again when the cell is recycled into another row.
+		/// </summary>
+		[Test]
+		public void AConsumersOwnBoxIsUsedAndToldItsRow()
+		{
+			var built = 0;
+
+			var table = MakeTable(out var desktop, selection =>
+			{
+				selection.CheckFactory = kind =>
+				{
+					built++;
+
+					return new ProbeCheck { Kind = kind };
+				};
+			});
+
+			var header = (ProbeCheck)HeaderCheck(table);
+			var row = (ProbeCheck)RowCheck(table, 2);
+
+			Assert.AreEqual(TableCheckKind.SelectAll, header.Kind);
+			Assert.AreEqual(TableCheckKind.Row, row.Kind);
+			Assert.AreEqual("row 2", row.Last.Item.Name, "the box was not told which row it marks");
+			Assert.AreEqual(2, row.Last.RowIndex);
+			Assert.IsTrue(row.Last.HasItem);
+			Assert.IsFalse(header.Last.HasItem, "the select-all belongs to no row");
+
+			var afterFirstPass = built;
+			table.SetScrollOffset(RowHeight * 10);
+			desktop.Render();
+			desktop.Render();
+
+			Assert.AreEqual(afterFirstPass, built, "scrolling built new boxes instead of recycling them");
+		}
+
+		/// <summary>The state still arrives through the default path when nothing is overridden.</summary>
+		[Test]
+		public void AConsumersOwnBoxStillShowsTheSelection()
+		{
+			var table = MakeTable(out var desktop, selection => selection.CheckFactory = _ => new ProbeCheck());
+
+			table.Select(1);
+			desktop.Render();
+			desktop.Render();
+
+			Assert.AreEqual(CheckState.Checked, RowCheck(table, 1).State);
+			Assert.AreEqual(CheckState.Unchecked, RowCheck(table, 0).State);
+		}
+
+		/// <summary>
+		/// The factory can be swapped on a live table - the bed does exactly that - so the boxes already
+		/// built have to be replaced rather than left as whatever built them.
+		/// </summary>
+		[Test]
+		public void SwappingTheFactoryRebuildsTheBoxes()
+		{
+			var table = MakeTable(out var desktop);
+			Assert.IsNotInstanceOf<ProbeCheck>(RowCheck(table, 0), "the built-in box is the starting point");
+
+			table.RowSelection.CheckFactory = _ => new ProbeCheck();
+			desktop.Render();
+			desktop.Render();
+
+			Assert.IsInstanceOf<ProbeCheck>(RowCheck(table, 0), "the rows kept the old boxes");
+			Assert.IsInstanceOf<ProbeCheck>(HeaderCheck(table), "the header kept the old box");
+
+			table.RowSelection.CheckFactory = null;
+			desktop.Render();
+			desktop.Render();
+
+			Assert.IsNotInstanceOf<ProbeCheck>(RowCheck(table, 0), "clearing it did not put the built-in back");
+		}
+
+		/// <summary>Records what the table pushed, and keeps the default behaviour underneath.</summary>
+		private sealed class ProbeCheck : SelectionCheckBox<Entry>
+		{
+			public TableCheckKind Kind { get; init; }
+
+			public TableCheckContext<Entry> Last { get; private set; }
+
+			public override void Apply(in TableCheckContext<Entry> context)
+			{
+				Last = context;
+				base.Apply(context);
+			}
 		}
 
 		/// <summary>A click outside the column is an ordinary row click, which replaces the selection.</summary>

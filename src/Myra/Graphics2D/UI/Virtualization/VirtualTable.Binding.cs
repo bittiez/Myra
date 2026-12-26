@@ -383,7 +383,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			row.RowIndex = index;
-			ApplyRowVisualState(row, index);
+			ApplyRowVisualState(row, index, item, hasItem: true);
 		}
 
 		/// <summary>
@@ -398,7 +398,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			row.RowIndex = index;
-			ApplyRowVisualState(row, index);
+			ApplyRowVisualState(row, index, default, hasItem: false);
 		}
 
 		/// <summary>Gives a row the space it keeps outside its cells.</summary>
@@ -418,10 +418,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <c>OverBackground</c> rather than being applied here, because Myra already swaps to it while
 		/// the mouse is inside - deciding hover during arrange would always be a frame stale.
 		/// </summary>
-		private void ApplyRowVisualState(VirtualTableRow row, int index)
+		private void ApplyRowVisualState(VirtualTableRow row, int index, T? item, bool hasItem)
 		{
 			ApplyRowReservation(row);
-			RefreshRowCheck(row, index);
+			RefreshRowCheck(row, index, item, hasItem);
 			RefreshRowCursor(row, index);
 
 			if (IsSelected(index))

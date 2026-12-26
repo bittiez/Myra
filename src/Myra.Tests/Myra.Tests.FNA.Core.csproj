@@ -23,6 +23,7 @@
     <Compile Include="PropertyGridResetAndModifiedTests.cs" />
     <Compile Include="SearchableComboBoxTests.cs" />
     <Compile Include="SearchStrategyTests.cs" />
+    <Compile Include="TriStateCheckBoxTests.cs" />
     <Compile Include="Virtualization\VirtualTableSelectionColumnTests.cs" />
     <Compile Include="Virtualization\VirtualTableReorderTests.cs" />
     <Compile Include="Virtualization\VirtualTableStylingTests.cs" />

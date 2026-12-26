@@ -53,7 +53,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		/// <summary>
 		/// Re-derives everything keyed to the column set. Raised by the observable collection and by
-		/// <see cref="ShowSelectionColumn"/>, which changes the laid-out set without touching it.
+		/// <see cref="TableRowSelection{T}.ShowColumn"/>, which changes the laid-out set without touching it.
 		/// </summary>
 		private void OnColumnSetChanged()
 		{

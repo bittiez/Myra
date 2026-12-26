@@ -8,7 +8,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 	/// How the table lets a user select rows. The selection itself is read off
 	/// <see cref="VirtualTable{T}.Selection"/>; this is only the policy.
 	/// </summary>
-	public sealed class TableRowSelection
+	/// <typeparam name="T">Row type, which <see cref="CheckFactory"/>'s boxes are bound against.</typeparam>
+	public sealed class TableRowSelection<T>
 	{
 		#region Public events
 
@@ -23,6 +24,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private bool _showColumn;
 		private bool _clickDeselects;
 		private bool _clearOnEscape = true;
+		private Func<TableCheckKind, SelectionCheckBox<T>>? _checkFactory;
 
 		#endregion
 
@@ -80,6 +82,23 @@ namespace Myra.Graphics2D.UI.Virtualization
 			get => _clearOnEscape;
 
 			set => Set(ref _clearOnEscape, value);
+		}
+
+		/// <summary>
+		/// Builds the boxes in <see cref="ShowColumn"/>'s column, for a consumer that wants their own.
+		/// Null uses the built-in one.
+		/// </summary>
+		/// <remarks>
+		/// Called once per pooled cell and once for the header, not per row: a row's box is recycled like
+		/// any other cell, and what changes as it scrolls is pushed through
+		/// <see cref="SelectionCheckBox{T}.Apply"/>. A factory that built per row would allocate a widget
+		/// for every row brought into view.
+		/// </remarks>
+		public Func<TableCheckKind, SelectionCheckBox<T>>? CheckFactory
+		{
+			get => _checkFactory;
+
+			set => Set(ref _checkFactory, value);
 		}
 
 		#endregion

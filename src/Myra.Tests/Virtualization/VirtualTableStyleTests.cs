@@ -48,7 +48,7 @@ namespace Myra.Tests.Virtualization
 			Assert.IsNotNull(style.SelectionColumnWidth);
 			Assert.IsNotNull(style.ResizeHandleWidth);
 			Assert.IsNotNull(style.MinColumnWidth);
-			Assert.IsNotNull(style.PartialCheckOpacity);
+			Assert.IsNotNull(style.CheckIndeterminateOpacity);
 
 			// A grouped value is built by the loader through its parameterless constructor, so a parameter
 			// default never applies: a skin that states the brush and not the thickness draws nothing.

@@ -242,11 +242,51 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			if (wanted != (_selectionColumn != null))
 			{
-				_selectionColumn = wanted ? new SelectionColumn<T>(_selectionColumnWidth) : null;
+				_selectionColumn = wanted
+					? new SelectionColumn<T>(_selectionColumnWidth, () => CreateCheck(TableCheckKind.Row))
+					: null;
 				OnColumnSetChanged();
+
+				return;
 			}
 
+			// Every other change here can be one the boxes were built by, so they are built again rather
+			// than the handler guessing which property moved.
+			_cellsDirty = true;
 			InvalidateArrange();
+		}
+
+		/// <summary>
+		/// Builds one selection box, the consumer's or the built-in one, and gives it the skin's check
+		/// style.
+		/// </summary>
+		/// <param name="kind">Which box is being built.</param>
+		/// <returns>The box.</returns>
+		/// <exception cref="InvalidOperationException">
+		/// <see cref="TableRowSelection{T}.CheckFactory"/> returned null.
+		/// </exception>
+		private SelectionCheckBox<T> CreateCheck(TableCheckKind kind)
+		{
+			var factory = RowSelection.CheckFactory;
+			var check = factory == null
+				? new SelectionCheckBox<T>()
+				: factory(kind) ?? throw new InvalidOperationException("CheckFactory returned null.");
+
+			// The column is the hit target, not the box - see TableRowSelection.ShowColumn - so a box that
+			// toggled itself would act on the same click the table is already handling.
+			check.ToggleOnClick = false;
+			check.TakeMissingArtFrom(_selectionCheckStyle);
+
+			// Only what the skin actually says: the box ships with a working third state of its own, and
+			// a style silent about it must not flatten that to nothing.
+			if (_checkIndeterminateOpacity is { } opacity)
+			{
+				check.IndeterminateOpacity = opacity;
+			}
+
+			check.IndeterminateImage ??= _checkIndeterminateImage;
+
+			return check;
 		}
 
 		/// <summary>
@@ -258,17 +298,21 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// Done here rather than in <see cref="SelectionColumn{T}.Bind"/>, which is handed the row's item:
 		/// membership is a question about the row's index, and an item cannot answer it.
 		/// </remarks>
-		private void RefreshRowCheck(VirtualTableRow row, int index)
+		private void RefreshRowCheck(VirtualTableRow row, int index, T? item, bool hasItem)
 		{
 			if (_selectionColumn == null)
 			{
 				return;
 			}
 
-			if (row.GetCell(SelectionColumnSlot) is SelectionCheckBox check)
+			if (row.GetCell(SelectionColumnSlot) is SelectionCheckBox<T> check)
 			{
-				check.ApplyCheckStyle(_selectionCheckStyle, _partialCheckOpacity);
-				check.State = IsSelected(index) ? TableSelectionState.All : TableSelectionState.None;
+				check.Apply(new TableCheckContext<T>(
+					TableCheckKind.Row,
+					IsSelected(index) ? TableSelectionState.All : TableSelectionState.None,
+					index,
+					item,
+					hasItem));
 				check.Visible = RowSelection.Mode != TableSelectionMode.None;
 			}
 		}

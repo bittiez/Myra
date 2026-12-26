@@ -37,10 +37,11 @@ namespace Myra.Graphics2D.UI.Styles
 		/// <summary>Width of the selection column, wide enough for the check art to be clicked either side of.</summary>
 		public int? SelectionColumnWidth { get; set; }
 
-		/// <summary>
-		/// Opacity of the check mark on a partly selected scope, which is how it is told from a whole one.
-		/// </summary>
-		public float? PartialCheckOpacity { get; set; }
+		/// <summary>How strongly a partly selected scope's check mark is drawn.</summary>
+		public float? CheckIndeterminateOpacity { get; set; }
+
+		/// <summary>Check art for a partly selected scope, for a skin that carries a third image.</summary>
+		public IImage CheckIndeterminateImage { get; set; }
 
 		/// <summary>Grab zone either side of a column edge, for resizing it.</summary>
 		public int? ResizeHandleWidth { get; set; }
@@ -69,7 +70,8 @@ namespace Myra.Graphics2D.UI.Styles
 			OverlayBackground = style.OverlayBackground;
 			BusyBackground = style.BusyBackground;
 			SelectionColumnWidth = style.SelectionColumnWidth;
-			PartialCheckOpacity = style.PartialCheckOpacity;
+			CheckIndeterminateOpacity = style.CheckIndeterminateOpacity;
+			CheckIndeterminateImage = style.CheckIndeterminateImage;
 			ResizeHandleWidth = style.ResizeHandleWidth;
 			MinColumnWidth = style.MinColumnWidth;
 

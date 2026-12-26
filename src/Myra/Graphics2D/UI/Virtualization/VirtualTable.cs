@@ -73,7 +73,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private ColumnBounds[] _columnBounds = Array.Empty<ColumnBounds>();
 		private readonly List<TableColumn<T>> _subscribedColumns = new List<TableColumn<T>>();
 
-		/// <summary>The leading selection column, or null when <see cref="ShowSelectionColumn"/> is off.</summary>
+		/// <summary>The leading selection column, or null when the selection column is off.</summary>
 		private SelectionColumn<T>? _selectionColumn;
 		private int[] _autoWidths = Array.Empty<int>();
 		private int[] _columnWidths = Array.Empty<int>();
@@ -147,7 +147,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		public ObservableCollection<TableColumn<T>> Columns { get; } = new ObservableCollection<TableColumn<T>>();
 
 		/// <summary>How the table lets a user select rows.</summary>
-		public TableRowSelection RowSelection { get; } = new TableRowSelection();
+		public TableRowSelection<T> RowSelection { get; } = new TableRowSelection<T>();
 
 		/// <summary>The menu a right-click opens, and what the click does to the selection first.</summary>
 		public TableContextMenuOptions<T> ContextMenu { get; } = new TableContextMenuOptions<T>();
@@ -553,7 +553,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 			HeaderStyle.CopyFrom(tableStyle.HeaderStyle);
 
 			_selectionCheckStyle = tableStyle.SelectionCheckStyle;
-			_partialCheckOpacity = tableStyle.PartialCheckOpacity;
+			_checkIndeterminateOpacity = tableStyle.CheckIndeterminateOpacity;
+			_checkIndeterminateImage = tableStyle.CheckIndeterminateImage;
 			DropIndicator = tableStyle.DropIndicator;
 			DraggedColumn = tableStyle.DraggedColumn;
 			OverlayBackground = tableStyle.OverlayBackground;
