@@ -19,6 +19,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		private StickEdges _stickEdges = StickEdges.None;
 		private Orientation _pageOrientation;
+
+		/// <summary>Row a <see cref="ScrollIntoView"/> is still owed, or -1.</summary>
+		private int _bringIntoView = -1;
 		private int _pageDirection;
 		private DateTime _nextPageRepeat;
 
@@ -82,6 +85,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>The vertical track's rectangle. Visible to the test assembly only.</summary>
 		internal Rectangle VerticalScrollFrameForTest => _scrollBars.VerticalFrame;
 
+		/// <summary>Height the rows are laid out in. Visible to the test assembly only.</summary>
+		internal int ViewportHeightForTest => _viewportBounds.Height;
+
 		#endregion
 
 		#region Public methods
@@ -121,6 +127,22 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </remarks>
 		public void ScrollIntoView(int index)
 		{
+			BringIntoView(index);
+
+			// Asked for again at the next layout, against the viewport as it is then. The height read
+			// above belongs to the last pass, and anything that resizes the viewport between the two -
+			// the header appearing, a scrollbar taking its gutter, the window itself - leaves the row
+			// that much short of the edge.
+			_bringIntoView = index;
+			InvalidateArrange();
+		}
+
+		/// <summary>
+		/// Scrolls the least distance that brings a row into view, against the viewport as it stands.
+		/// </summary>
+		/// <param name="index">Row to bring into view.</param>
+		private void BringIntoView(int index)
+		{
 			var map = _virtualizer.ExtentMap;
 			if (map == null || map.Count == 0 || _viewportBounds.Height <= 0)
 			{
@@ -143,6 +165,20 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				SetScrollOffset(bottom - _viewportBounds.Height);
 			}
+		}
+
+		/// <summary>Re-applies a pending <see cref="ScrollIntoView"/> now the viewport is settled.</summary>
+		private void ApplyPendingScrollIntoView()
+		{
+			if (_bringIntoView < 0)
+			{
+				return;
+			}
+
+			var index = _bringIntoView;
+			_bringIntoView = -1;
+
+			BringIntoView(index);
 		}
 
 		/// <summary>

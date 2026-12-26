@@ -337,14 +337,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private void RefreshRowCursor(VirtualTableRow row, int index)
 		{
 			var outline = RowStyle.FocusOutline;
-			var border = RowStyle.Border;
 			var focused = _keyboardNavigation && index == _focusedRow && outline != null;
 
-			// Reserved on every row, not just the one wearing it: a row is laid out inside its own border,
-			// so a border only the cursor row had would shift that row's cells and break the columns'
-			// alignment with every other row - and would reflow on every arrow press.
-			row.BorderThickness = (outline ?? border)?.Thickness ?? default(Thickness);
-			row.Border = focused ? outline!.Value.Brush : border?.Brush;
+			// Only the brush: the space is reserved on every row by ApplyRowReservation, so the cursor
+			// moving cannot reflow the table.
+			row.Border = focused ? outline!.Value.Brush : RowStyle.Border?.Brush;
 		}
 
 		/// <summary>Puts the cursor nowhere and abandons any search in progress.</summary>

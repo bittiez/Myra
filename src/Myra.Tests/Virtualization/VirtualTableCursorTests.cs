@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using Myra.Graphics2D;
+using Myra.Graphics2D.Brushes;
 using Myra.Graphics2D.UI;
 using Myra.Graphics2D.UI.Virtualization;
 using NUnit.Framework;
@@ -103,6 +105,31 @@ namespace Myra.Tests.Virtualization
 			{
 				Gather(child, found);
 			}
+		}
+
+		/// <summary>
+		/// Everything that resolves a position to a column reads one axis, so a row border moves the
+		/// boundary a resize grabs along with the cells it moved.
+		/// </summary>
+		[Test]
+		public void ARowBorderMovesTheResizeBoundaryWithTheCells()
+		{
+			var table = MakeTable(out var desktop);
+			table.RowStyle.FocusOutline = new BorderStyle(new SolidBrush(Color.Lime), new Thickness(4));
+			desktop.Render();
+			desktop.Render();
+
+			// The first column's right edge is the border's 4 plus its own 100.
+			MoveTo(desktop, table, 104, HeaderHeight(table) / 2);
+
+			Assert.AreEqual(MouseCursorType.SizeWE, MyraEnvironment.MouseCursorType);
+
+			// Within the grab zone of where the edge would be without the border, and outside the zone of
+			// where it actually is.
+			MoveTo(desktop, table, 96, HeaderHeight(table) / 2);
+
+			Assert.AreNotEqual(MouseCursorType.SizeWE, MyraEnvironment.MouseCursorType,
+				"the grab zone stayed where it was before the border moved the columns");
 		}
 
 		[Test]

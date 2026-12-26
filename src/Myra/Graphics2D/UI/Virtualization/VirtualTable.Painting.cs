@@ -24,11 +24,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 		#region Private methods
 
 		/// <summary>
-		/// Repaints the rows, and re-measures them: a row's border and margin count towards its height.
+		/// Repaints the rows and re-measures them: a row's border and margin count towards its height, and
+		/// towards the width the table asks a content-sized host for.
 		/// </summary>
 		private void OnRowStyleChanged()
 		{
 			_sampleDirty = true;
+			InvalidateMeasure();
 			InvalidateArrange();
 		}
 
@@ -97,14 +99,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
-			var left = 0;
+			var axis = Axis;
 
-			for (var i = 0; i < EffectiveColumnCount && i < _columnWidths.Length; i++)
+			for (var i = 0; i < axis.Count; i++)
 			{
-				var x = bounds.X + left - _horizontalOffset;
-				var width = _columnWidths[i];
-
-				left += width;
+				var x = bounds.X + axis.LeftOf(i);
+				var width = axis.WidthOf(i);
 
 				var clippedLeft = Math.Max(x, bounds.X);
 				var clippedRight = Math.Min(x + width, bounds.X + _viewportBounds.Width);
@@ -136,13 +136,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
-			var left = 0;
+			var axis = Axis;
 
-			for (var i = 0; i < EffectiveColumnCount - 1 && i < _columnWidths.Length; i++)
+			// From the first inner boundary: a divider on the table's own leading or trailing edge is a
+			// border, not a column divider.
+			for (var i = 1; i < axis.Count; i++)
 			{
-				left += _columnWidths[i];
-
-				var x = bounds.X + left - _horizontalOffset;
+				var x = bounds.X + axis.LeftOf(i);
 				if (x < bounds.X || x >= bounds.X + _viewportBounds.Width)
 				{
 					continue;

@@ -24,6 +24,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private const float DefaultPartialOpacity = 0.45f;
 
 		private IImage? _uncheckedImage;
+		private IImage? _overImage;
 		private IImage? _checkedImage;
 		private float _partialOpacity = DefaultPartialOpacity;
 
@@ -51,8 +52,15 @@ namespace Myra.Graphics2D.UI.Virtualization
 			var imageStyle = (style ?? Stylesheet.Current?.CheckBoxStyle)?.ImageStyle;
 
 			_uncheckedImage = imageStyle?.Image;
+			_overImage = imageStyle?.OverImage;
 			_checkedImage = imageStyle?.PressedImage;
 			_partialOpacity = partialOpacity ?? DefaultPartialOpacity;
+
+			// A check box frame is a background in Myra's own style and an image in others, so both are
+			// taken. The hover state comes with it: Widget swaps to OverBackground on its own while the
+			// mouse is inside, and the over image is drawn here for the same reason.
+			Background = imageStyle?.Background;
+			OverBackground = imageStyle?.OverBackground;
 
 			InvalidateMeasure();
 		}
@@ -66,7 +74,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
-			_uncheckedImage?.Draw(context, bounds, Color.White * context.Opacity);
+			var frame = IsMouseInside ? _overImage ?? _uncheckedImage : _uncheckedImage;
+			frame?.Draw(context, bounds, Color.White * context.Opacity);
 
 			if (State == TableSelectionState.None)
 			{
@@ -85,9 +94,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 		protected override Point InternalMeasure(Point availableSize)
 		{
 			var unchecked_ = _uncheckedImage?.Size ?? Point.Zero;
+			var over = _overImage?.Size ?? Point.Zero;
 			var checked_ = _checkedImage?.Size ?? Point.Zero;
-			var width = System.Math.Max(unchecked_.X, checked_.X);
-			var height = System.Math.Max(unchecked_.Y, checked_.Y);
+			var width = System.Math.Max(System.Math.Max(unchecked_.X, over.X), checked_.X);
+			var height = System.Math.Max(System.Math.Max(unchecked_.Y, over.Y), checked_.Y);
 
 			return new Point(
 				width > 0 ? width : FallbackSizePx,

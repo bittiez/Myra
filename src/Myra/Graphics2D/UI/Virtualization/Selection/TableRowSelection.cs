@@ -43,6 +43,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <remarks>
 		/// The column is the table's, not <see cref="VirtualTable{T}.Columns"/>', so showing it shifts no
 		/// index a consumer holds. It is pinned leading and cannot be reordered.
+		/// <para>
+		/// The whole column is the hit target, not just the box: a click anywhere in it ticks the row, and
+		/// shift and ctrl mean there what they mean on a row. The column is deliberately wider than the
+		/// box so there is room to aim at.
+		/// </para>
 		/// </remarks>
 		public bool ShowColumn
 		{

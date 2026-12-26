@@ -94,7 +94,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return;
 			}
 
-			var column = EffectiveColumnIndexAt(localPoint.X);
+			var column = Axis.IndexAt(localPoint.X);
 			if (column < 0)
 			{
 				return;
@@ -215,67 +215,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		/// <param name="x">Position in the table's coordinates.</param>
 		/// <returns>The index, or -1 past the last column.</returns>
-		private int EffectiveColumnIndexAt(int x)
-		{
-			var offset = x + _horizontalOffset;
-			if (offset < 0)
-			{
-				return -1;
-			}
-
-			var left = 0;
-			for (var i = 0; i < EffectiveColumnCount && i < _columnWidths.Length; i++)
-			{
-				left += _columnWidths[i];
-
-				if (offset < left)
-				{
-					return i;
-				}
-			}
-
-			return -1;
-		}
-
 		/// <summary>
 		/// Insertion boundary nearest a position - the midpoint of each column decides which side of it a
 		/// drop lands on.
 		/// </summary>
 		/// <param name="x">Position in the table's coordinates.</param>
 		/// <returns>The boundary, in effective slots.</returns>
-		private int DropSlotAt(int x)
-		{
-			var offset = x + _horizontalOffset;
-			var left = 0;
-
-			for (var i = 0; i < EffectiveColumnCount && i < _columnWidths.Length; i++)
-			{
-				var width = _columnWidths[i];
-
-				if (offset < left + width / 2)
-				{
-					return Math.Max(i, FirstMovableColumn);
-				}
-
-				left += width;
-			}
-
-			return EffectiveColumnCount;
-		}
-
-		/// <summary>Left edge of an insertion boundary, in the table's coordinates.</summary>
-		/// <param name="slot">Boundary in effective slots.</param>
-		/// <returns>The position.</returns>
-		private int BoundaryPosition(int slot)
-		{
-			var left = 0;
-			for (var i = 0; i < slot && i < _columnWidths.Length; i++)
-			{
-				left += _columnWidths[i];
-			}
-
-			return left - _horizontalOffset;
-		}
+		private int DropSlotAt(int x) => Math.Max(Axis.NearestBoundary(x), FirstMovableColumn);
 
 		/// <summary>
 		/// Marks the column a drag has hold of, and where releasing would put it.
@@ -290,13 +236,15 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			var bounds = ActualBounds;
 
+			var axis = Axis;
+
 			if (DraggedColumn != null && IsArmedColumnGrabbed())
 			{
-				var slice = ColumnSlice(_reorderColumn!.Value);
+				var column = _reorderColumn!.Value;
 
 				DraggedColumn.Draw(
 					context,
-					new Rectangle(bounds.X + slice.X, bounds.Y, slice.Y, bounds.Height),
+					new Rectangle(bounds.X + axis.LeftOf(column), bounds.Y, axis.WidthOf(column), bounds.Height),
 					Color.White * context.Opacity);
 			}
 
@@ -306,7 +254,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			var width = Math.Max(1, indicator.Thickness);
-			var x = bounds.X + BoundaryPosition(_reorderTarget) - width / 2;
+			var x = bounds.X + axis.LeftOf(_reorderTarget) - width / 2;
 
 			indicator.Brush?.Draw(
 				context,
@@ -322,22 +270,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <returns>True once the hold has elapsed.</returns>
 		private bool HasHeldLongEnough() =>
 			_reorderPressedAt != null && DateTime.UtcNow - _reorderPressedAt.Value >= ReorderGrabDelay;
-
-		/// <summary>
-		/// Where a column sits across the table, accounting for the horizontal scroll.
-		/// </summary>
-		/// <param name="index">Effective column index.</param>
-		/// <returns>Left edge in X, width in Y.</returns>
-		private Point ColumnSlice(int index)
-		{
-			var left = 0;
-			for (var i = 0; i < index && i < _columnWidths.Length; i++)
-			{
-				left += _columnWidths[i];
-			}
-
-			return new Point(left - _horizontalOffset, index < _columnWidths.Length ? _columnWidths[index] : 0);
-		}
 
 		#endregion
 	}

@@ -178,10 +178,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 				// The caption is capped at what the marker leaves, so it ellipsizes rather than pushing
 				// the marker out of the column. Capping rather than padding keeps the two adjacent.
 				//
-				// Net of the cell's own padding: the caption sits inside it, so the column's full width is
-				// not what it has to spend.
-				var reserved = MarkerReserve(i, rank) + HeaderStyle.Padding.Width;
-				var available = (i < _columnWidths.Length ? _columnWidths[i] : 0) - reserved;
+				var available = Axis.WidthOf(i) - HeaderChrome(i, rank);
 
 				caption.MaxWidth = available > 0 ? available : 1;
 			}
@@ -206,10 +203,17 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			var gauge = new Label { Wrap = false, Text = caption.Text, Font = caption.Font };
 
-			return gauge.Measure(UnboundedMeasure).X
-				+ MarkerReserve(index, SortRankOf(EffectiveColumn(index)))
-				+ HeaderStyle.Padding.Width;
+			return gauge.Measure(UnboundedMeasure).X + HeaderChrome(index, SortRankOf(EffectiveColumn(index)));
 		}
+
+		/// <summary>
+		/// Width a header cell spends on everything but its caption: the room its sort marker is owed, and
+		/// the cell's own padding.
+		/// </summary>
+		/// <param name="index">Column position.</param>
+		/// <param name="rank">Position in <see cref="Sort"/>, or -1 when the column is not sorted.</param>
+		/// <returns>The width.</returns>
+		private int HeaderChrome(int index, int rank) => MarkerReserve(index, rank) + HeaderStyle.Padding.Width;
 
 		/// <summary>
 		/// Width column <paramref name="index"/>'s caption gives up to the sort marker.
@@ -454,7 +458,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="bounds">The table's content rectangle.</param>
 		/// <param name="viewportWidth">Width available to the columns.</param>
 		/// <returns>Height the header occupies, 0 when hidden.</returns>
-		private int LayoutHeader(Rectangle bounds, int viewportWidth)
+		private int LayoutHeader(Rectangle bounds, int viewportWidth, int columnWidth)
 		{
 			_headerHost.Visible = _showHeader && EffectiveColumnCount > 0;
 
@@ -478,7 +482,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				// The margin counts towards the band the header occupies, so the rows start below the gap
 				// rather than under it, and every hit test that compares against _headerHeight agrees.
-				_headerHeight = Math.Max(1, _headerRow.Measure(new Point(viewportWidth, int.MaxValue / 2)).Y)
+				_headerHeight = Math.Max(1, _headerRow.Measure(new Point(columnWidth, int.MaxValue / 2)).Y)
 					+ HeaderStyle.Margin.Height;
 			}
 
@@ -487,8 +491,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_headerHost.Arrange(new Rectangle(bounds.X, bounds.Y, viewportWidth, _headerHeight));
 
 			// Follows the rows sideways, and is clipped by its host so it cannot spill into the gutter.
-			_headerRow.Arrange(new Rectangle(-_horizontalOffset, 0,
-				Math.Max(_totalColumnWidth, viewportWidth), inner));
+			// Starts where a row's cells start rather than at the host's edge: a row holds its cells
+			// inside its own border, and a caption has to sit over the values beneath it.
+			_headerRow.Arrange(new Rectangle(ColumnOrigin - _horizontalOffset, 0,
+				Math.Max(_totalColumnWidth, columnWidth), inner));
 
 			return _headerHeight;
 		}
@@ -530,23 +536,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <returns>The column, or null past the last one.</returns>
 		private TableColumn<T>? ColumnAt(int x)
 		{
-			var offset = x + _horizontalOffset;
-			if (offset < 0)
-			{
-				return null;
-			}
+			var index = Axis.IndexAt(x);
 
-			var left = 0;
-			for (var i = 0; i < EffectiveColumnCount && i < _columnWidths.Length; i++)
-			{
-				left += _columnWidths[i];
-				if (offset < left)
-				{
-					return EffectiveColumn(i);
-				}
-			}
-
-			return null;
+			return index < 0 ? null : EffectiveColumn(index);
 		}
 
 		/// <summary>

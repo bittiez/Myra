@@ -197,8 +197,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			// The sample stands in for a real row, so it has to carry what a real row carries: a height
 			// measured without the border would leave every row short of it.
-			row.BorderThickness = (RowStyle.FocusOutline ?? RowStyle.Border)?.Thickness ?? default(Thickness);
-			row.Margin = RowStyle.Margin;
+			ApplyRowReservation(row);
 
 			var rowHeight = 0;
 			Array.Clear(_autoWidths, 0, _autoWidths.Length);
@@ -322,7 +321,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_virtualizer.ComputeWindow(viewportBounds.Height, Overscan, _bindableMax, out var first, out var last);
 
 			var map = _virtualizer.ExtentMap!;
-			var rowWidth = Math.Max(_totalColumnWidth, viewportBounds.Width);
+			// The columns plus what the row keeps for itself: the cells tile the row's inside, which is
+			// narrower than its rectangle by exactly that much.
+			var rowWidth = Math.Max(_totalColumnWidth + RowReservation.Width, viewportBounds.Width);
 
 			// Mandatory, not an optimisation: Label.Text invalidates measure, which would otherwise walk
 			// to the root and dirty the whole layout once per cell per scroll tick.
@@ -400,6 +401,18 @@ namespace Myra.Graphics2D.UI.Virtualization
 			ApplyRowVisualState(row, index);
 		}
 
+		/// <summary>Gives a row the space it keeps outside its cells.</summary>
+		/// <param name="row">Row to lay out.</param>
+		/// <remarks>
+		/// The same on every row, cursor or not - see <see cref="RowBorderThickness"/> - and the same
+		/// numbers <see cref="RowReservation"/> takes out of the column widths.
+		/// </remarks>
+		private void ApplyRowReservation(VirtualTableRow row)
+		{
+			row.BorderThickness = RowBorderThickness;
+			row.Margin = RowStyle.Margin;
+		}
+
 		/// <summary>
 		/// Paints a row for its index and selection state. The hover brush goes on
 		/// <c>OverBackground</c> rather than being applied here, because Myra already swaps to it while
@@ -407,7 +420,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		private void ApplyRowVisualState(VirtualTableRow row, int index)
 		{
-			row.Margin = RowStyle.Margin;
+			ApplyRowReservation(row);
 			RefreshRowCheck(row, index);
 			RefreshRowCursor(row, index);
 

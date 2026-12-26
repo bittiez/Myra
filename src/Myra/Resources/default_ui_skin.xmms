@@ -114,7 +114,9 @@
     <VirtualTableStyle SelectionColumnWidth="33" PartialCheckOpacity="0.45" ResizeHandleWidth="4" MinColumnWidth="16">
       <DropIndicator Brush="White" Thickness="2" />
       <ScrollStyle HorizontalScrollBackground="scroll-horizontal" HorizontalScrollKnob="scroll-knob-horizontal" VerticalScrollBackground="scroll" VerticalScrollKnob="scroll-knob-vertical" />
-      <RowStyle DefaultHeight="20" SelectedBackground="button-down" HoverBackground="button-over" />
+      <RowStyle DefaultHeight="22" SelectedBackground="button-down" HoverBackground="button-over">
+        <FocusOutline Brush="#909090" Thickness="1" />
+      </RowStyle>
       <ColumnStyle Padding="6, 0, 6, 0">
         <TextStyle TextColor="White" Font="default-font" />
       </ColumnStyle>

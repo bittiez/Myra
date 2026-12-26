@@ -314,7 +314,40 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			_focusedRow = index;
-			SetSelectedRange(index, index, !IsSelected(index));
+
+			var multi = RowSelection.Mode == TableSelectionMode.Multi;
+
+			// Shift extends from the anchor here as it does on a row: a box is another way of saying
+			// "select", not a selection rule of its own.
+			if (multi && Desktop?.IsShiftDown == true && _rangeAnchor >= 0)
+			{
+				RestoreRangeBase();
+				SelectRange(_rangeAnchor, index);
+
+				return true;
+			}
+
+			var select = !IsSelected(index);
+
+			if (multi)
+			{
+				SetSelectedRange(index, index, select);
+			}
+			else
+			{
+				// Under Single the box moves the selection rather than adding to it, so checking a second
+				// row unchecks the first - a box that could check two rows would be saying the mode is
+				// something it is not.
+				if (select)
+				{
+					SelectOnly(index);
+				}
+				else
+				{
+					ClearSelection();
+				}
+			}
+
 			_rangeAnchor = index;
 			CaptureRangeBase();
 
@@ -327,22 +360,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="x">Position in the table's coordinates.</param>
 		/// <param name="column">Column position.</param>
 		/// <returns>True when the position is inside that column.</returns>
-		private bool IsWithinColumn(int x, int column)
-		{
-			var offset = x + _horizontalOffset;
-			if (offset < 0 || column >= _columnWidths.Length)
-			{
-				return false;
-			}
-
-			var left = 0;
-			for (var i = 0; i < column; i++)
-			{
-				left += _columnWidths[i];
-			}
-
-			return offset >= left && offset < left + _columnWidths[column];
-		}
+		private bool IsWithinColumn(int x, int column) => Axis.Contains(x, column);
 
 		private void HandleSelectionTouch(TouchEventArgs args, Point localPoint)
 		{

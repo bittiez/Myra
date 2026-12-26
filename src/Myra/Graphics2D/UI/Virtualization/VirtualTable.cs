@@ -441,7 +441,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 				};
 			}
 
-			return total == 0 ? 0 : total + _scrollBars.VerticalWidth;
+			// The rows' own reservation counts too: a host that sizes to this hands the table a width the
+			// columns then have to share with a border, and they would come up short by it.
+			return total == 0 ? 0 : total + RowReservation.Width + _scrollBars.VerticalWidth;
 		}
 
 		/// <summary>Smallest width a share-sized column will ever resolve to.</summary>
@@ -469,6 +471,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			var viewportBounds = LayoutChrome(bounds);
 			_viewportBounds = viewportBounds;
+
+			ApplyPendingScrollIntoView();
 
 			ClampHorizontalScroll(viewportBounds.Width);
 			ClampScroll(viewportBounds.Height);

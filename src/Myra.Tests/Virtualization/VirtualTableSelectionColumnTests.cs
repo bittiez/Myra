@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 using Myra.Graphics2D.UI.Styles;
 using Myra.Graphics2D.UI;
 using Myra.Graphics2D.UI.Virtualization;
@@ -21,20 +22,34 @@ namespace Myra.Tests.Virtualization
 		private const int RowCount = 50;
 
 		private Func<MouseInfo> _originalGetter;
+		private Action<bool[]> _originalKeys;
 		private MouseInfo _mouse;
+		private bool _shift;
 
 		[SetUp]
 		public void SetUp()
 		{
 			_originalGetter = MyraEnvironment.MouseInfoGetter;
+			_originalKeys = MyraEnvironment.DownKeysGetter;
 			_mouse = new MouseInfo { Position = new Point(-100, -100) };
+			_shift = false;
+
 			MyraEnvironment.MouseInfoGetter = () => _mouse;
+
+			// A render repolls the modifiers, and a click is three of them, so the state has to live here
+			// rather than in the desktop's array.
+			MyraEnvironment.DownKeysGetter = keys =>
+			{
+				Array.Clear(keys, 0, keys.Length);
+				keys[(int)Keys.LeftShift] = _shift;
+			};
 		}
 
 		[TearDown]
 		public void TearDown()
 		{
 			MyraEnvironment.MouseInfoGetter = _originalGetter;
+			MyraEnvironment.DownKeysGetter = _originalKeys;
 		}
 
 		private static List<Entry> MakeRows(int count)
@@ -366,9 +381,72 @@ namespace Myra.Tests.Virtualization
 			Assert.IsTrue(table.IsSelected(0), "the first row lost its tick when the second was ticked");
 			Assert.IsTrue(table.IsSelected(1));
 
-            Click(desktop, table, centre, headerHeight + RowHeight / 2);
+			Click(desktop, table, centre, headerHeight + RowHeight / 2);
 			Assert.IsFalse(table.IsSelected(0), "clicking a ticked box must untick it");
 			Assert.IsTrue(table.IsSelected(1));
+		}
+
+		/// <summary>
+		/// Under Single the box moves the selection rather than adding to it. A box that could tick two
+		/// rows at once would be saying the mode is something it is not.
+		/// </summary>
+		[Test]
+		public void UnderSingleARowBoxMovesTheSelection()
+		{
+			var table = MakeTable(out var desktop);
+			table.RowSelection.Mode = TableSelectionMode.Single;
+			desktop.Render();
+
+			var centre = Header(table).GetCellForTest(0).ContainerBounds.Width / 2;
+			var headerHeight = Header(table).ContainerBounds.Height;
+
+			Click(desktop, table, centre, headerHeight + RowHeight / 2);
+			Click(desktop, table, centre, headerHeight + RowHeight + RowHeight / 2);
+
+			Assert.IsFalse(table.IsSelected(0), "the first row kept its tick under a single selection");
+			Assert.IsTrue(table.IsSelected(1));
+
+			Click(desktop, table, centre, headerHeight + RowHeight + RowHeight / 2);
+
+			Assert.AreEqual(TableSelectionState.None, table.State, "unticking the only row leaves nothing selected");
+		}
+
+		/// <summary>
+		/// Shift-clicking a box takes the range, as it does on a row - it was toggling the one row, which
+		/// is what ctrl means.
+		/// </summary>
+		[Test]
+		public void ShiftClickingARowBoxTakesTheRange()
+		{
+			var table = MakeTable(out var desktop);
+			var centre = Header(table).GetCellForTest(0).ContainerBounds.Width / 2;
+			var headerHeight = Header(table).ContainerBounds.Height;
+
+			Click(desktop, table, centre, headerHeight + RowHeight / 2);
+
+			_shift = true;
+			Click(desktop, table, centre, headerHeight + RowHeight * 3 + RowHeight / 2);
+			_shift = false;
+
+			Assert.IsTrue(table.IsSelected(0));
+			Assert.IsTrue(table.IsSelected(1), "the rows between the anchor and the click were skipped");
+			Assert.IsTrue(table.IsSelected(2));
+			Assert.IsTrue(table.IsSelected(3));
+		}
+
+		/// <summary>
+		/// The box takes the skin's whole check style, not just its two images - the frame is a background
+		/// in Myra's own style, and the hover state comes with it.
+		/// </summary>
+		[Test]
+		public void ARowBoxWearsTheSkinsCheckStyle()
+		{
+			var table = MakeTable(out _);
+			var style = Stylesheet.Current.CheckBoxStyle.ImageStyle;
+			var check = RowCheck(table, 0);
+
+			Assert.AreSame(style.Background, check.Background, "the frame is missing");
+			Assert.AreSame(style.OverBackground, check.OverBackground, "nothing would react to the pointer");
 		}
 
 		/// <summary>A click outside the column is an ordinary row click, which replaces the selection.</summary>

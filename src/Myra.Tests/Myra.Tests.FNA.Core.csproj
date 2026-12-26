@@ -35,6 +35,7 @@
     <Compile Include="Virtualization\MyraAssumptionsTests.cs" />
     <Compile Include="Virtualization\ColumnTests.cs" />
     <Compile Include="Virtualization\ColumnWidthsTests.cs" />
+    <Compile Include="Virtualization\ColumnAxisTests.cs" />
     <Compile Include="Virtualization\FilterTests.cs" />
     <Compile Include="Virtualization\ScrollBarsTests.cs" />
     <Compile Include="Virtualization\RowVirtualizerTests.cs" />

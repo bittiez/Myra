@@ -8,6 +8,56 @@ namespace Myra.Graphics2D.UI.Virtualization
 	// Chrome layout, the extent update, scroll clamping and the whole-table state overlay.
 	partial class VirtualTable<T>
 	{
+		#region Geometry
+
+		/// <summary>
+		/// Border every row reserves, drawing it or not.
+		/// </summary>
+		/// <remarks>
+		/// The cursor outline takes the place of a plain border rather than adding to it: a row wears one
+		/// or the other, and the space has to be the same either way or the cursor would reflow the table
+		/// as it moves.
+		/// </remarks>
+		private Thickness RowBorderThickness =>
+			(RowStyle.FocusOutline ?? RowStyle.Border)?.Thickness ?? default(Thickness);
+
+		/// <summary>
+		/// Space a row keeps to itself, outside its cells: its margin and the border it reserves.
+		/// </summary>
+		/// <remarks>
+		/// The columns have the rest. Both this and <see cref="ColumnOrigin"/> have to come from the same
+		/// number as the rows themselves use, or the cells land somewhere the table does not expect them.
+		/// </remarks>
+		private Thickness RowReservation
+		{
+			get
+			{
+				var border = RowBorderThickness;
+				var margin = RowStyle.Margin;
+
+				return new Thickness(
+					border.Left + margin.Left,
+					border.Top + margin.Top,
+					border.Right + margin.Right,
+					border.Bottom + margin.Bottom);
+			}
+		}
+
+		/// <summary>Where the first column starts, before scrolling.</summary>
+		private int ColumnOrigin => RowReservation.Left;
+
+		/// <summary>
+		/// The column x-axis, for locating a column or resolving a position to one.
+		/// </summary>
+		/// <remarks>
+		/// A view over the width array rather than a copy, so taking one costs nothing - but it captures
+		/// the scroll offset and the origin, so take one where it is used rather than keeping it.
+		/// </remarks>
+		private ColumnAxis Axis =>
+			new ColumnAxis(_columnWidths, EffectiveColumnCount, ColumnOrigin, _horizontalOffset);
+
+		#endregion
+
 		#region Layout
 
 		/// <summary>Recomputes how many indices exist and resizes the extent map to match.</summary>
@@ -50,11 +100,16 @@ namespace Myra.Graphics2D.UI.Virtualization
 			var verticalGutter = extent > bounds.Height ? _scrollBars.VerticalWidth : 0;
 			var viewportWidth = Math.Max(0, bounds.Width - verticalGutter);
 
-			_columnWidthsChanged = ResolveColumnWidths(viewportWidth);
+			// What a row leaves them, not what the table has: a row lays its cells out inside its own
+			// border and margin, so columns measured against the full width would not fit in the row that
+			// has to hold them.
+			var columnWidth = Math.Max(0, viewportWidth - RowReservation.Width);
 
-			var headerHeight = LayoutHeader(bounds, viewportWidth);
+			_columnWidthsChanged = ResolveColumnWidths(columnWidth);
 
-			var horizontalGutter = _totalColumnWidth > viewportWidth ? _scrollBars.HorizontalHeight : 0;
+			var headerHeight = LayoutHeader(bounds, viewportWidth, columnWidth);
+
+			var horizontalGutter = _totalColumnWidth > columnWidth ? _scrollBars.HorizontalHeight : 0;
 			var viewportHeight = Math.Max(0, bounds.Height - horizontalGutter - headerHeight);
 
 			return new Rectangle(bounds.X, bounds.Y + headerHeight, viewportWidth, viewportHeight);

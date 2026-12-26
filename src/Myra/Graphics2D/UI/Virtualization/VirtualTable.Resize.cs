@@ -132,22 +132,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 				return false;
 			}
 
-			var offset = localPoint.X + _horizontalOffset;
-			var boundary = 0;
+			column = Axis.EdgeNear(localPoint.X, ResizeHandleWidth);
 
-			for (var i = 0; i < EffectiveColumnCount && i < _columnWidths.Length; i++)
-			{
-				boundary += _columnWidths[i];
-
-				if (Math.Abs(offset - boundary) <= ResizeHandleWidth)
-				{
-					column = i;
-
-					return true;
-				}
-			}
-
-			return false;
+			return column >= 0;
 		}
 
 		/// <summary>Begins a resize if the touch grabbed a boundary.</summary>

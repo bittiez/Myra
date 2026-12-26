@@ -140,7 +140,7 @@ namespace Myra.Tests.Virtualization
 			Assert.IsTrue(IsUnruled(table));
 
 			var pixels = Pixels(desktop);
-			Assert.AreEqual(0, DownColumn(pixels, 100, IsRed));
+			Assert.AreEqual(0, DownColumn(pixels, Boundary(table, 1), IsRed));
 			Assert.AreEqual(0, AcrossRow(pixels, RowHeight * 3, IsGreen));
 		}
 
@@ -155,12 +155,14 @@ namespace Myra.Tests.Virtualization
 			var pixels = Pixels(desktop);
 			var header = HeaderHeight(table);
 
-			Assert.Greater(DownColumn(pixels, 100, IsRed), ViewportHeight / 2,
+			var boundary = Boundary(table, 1);
+
+			Assert.Greater(DownColumn(pixels, boundary, IsRed), ViewportHeight / 2,
 				"the boundary between the two columns is not drawn down the rows");
 
 			for (var y = 0; y < header; y++)
 			{
-				Assert.IsFalse(IsRed(pixels[y * TableWidth + 100]),
+				Assert.IsFalse(IsRed(pixels[y * TableWidth + boundary]),
 					"the body rule reached into the header, which has a rule of its own");
 			}
 		}
@@ -177,18 +179,19 @@ namespace Myra.Tests.Virtualization
 
 			var pixels = Pixels(desktop);
 			var header = HeaderHeight(table);
+			var boundary = Boundary(table, 1);
 			var inHeader = 0;
 
 			for (var y = 0; y < header; y++)
 			{
-				if (IsRed(pixels[y * TableWidth + 100]))
+				if (IsRed(pixels[y * TableWidth + boundary]))
 				{
 					inHeader++;
 				}
 			}
 
 			Assert.Greater(inHeader, header / 2, "the header is not divided");
-			Assert.IsFalse(IsRed(pixels[(header + RowHeight) * TableWidth + 100]),
+			Assert.IsFalse(IsRed(pixels[(header + RowHeight) * TableWidth + boundary]),
 				"and the rows are not, having no rule of their own");
 		}
 
@@ -225,7 +228,8 @@ namespace Myra.Tests.Virtualization
 
 			var pixels = Pixels(desktop);
 
-			Assert.AreEqual(0, DownColumn(pixels, 200, IsRed), "the last column's trailing edge is the table's");
+			Assert.AreEqual(0, DownColumn(pixels, TrailingEdge(table), IsRed),
+				"the last column's trailing edge is the table's");
 			Assert.AreEqual(0, DownColumn(pixels, 50, IsRed), "nothing is drawn mid-column");
 		}
 
@@ -705,11 +709,177 @@ namespace Myra.Tests.Virtualization
 				"the columns stopped lining up between rows");
 		}
 
+		/// <summary>
+		/// A row lays its cells out inside its own border, so the columns have to be measured against what
+		/// that leaves - and the header has to start in the same place, or every value sits beside its
+		/// caption instead of under it.
+		/// </summary>
+		[Test]
+		public void ABorderedRowsCellsLineUpWithTheirCaptions()
+		{
+			var table = MakeTable(out var desktop);
+			table.Columns.Add(TableColumn.Text<Entry>("Fill", e => e.Name, ColumnSizing.Fill()));
+			table.RowStyle.FocusOutline = new BorderStyle(new SolidBrush(Color.Lime), new Thickness(4));
+			desktop.Render();
+			desktop.Render();
+
+			var header = HeaderOf(table);
+			var row = FirstRow(table);
+
+			// Each cell's own space, not the row's: a widget's bounds are local to it, so a caption and a
+			// value only compare once both are in the screen's coordinates.
+			for (var column = 0; column < 3; column++)
+			{
+				Assert.AreEqual(
+					Left(header.GetCellForTest(column)),
+					Left(row.GetCell(column)),
+					"column " + column + " does not sit under its caption");
+			}
+		}
+
+		/// <summary>
+		/// The columns must fit the row that holds them: a fill column measured against the table's width
+		/// overhangs the row's inside by the border, and its right edge is the part that is lost.
+		/// </summary>
+		[Test]
+		public void ABorderedRowsCellsFillItsInsideExactly()
+		{
+			var table = MakeTable(out var desktop);
+			table.Columns.Add(TableColumn.Text<Entry>("Fill", e => e.Name, ColumnSizing.Fill()));
+			table.RowStyle.FocusOutline = new BorderStyle(new SolidBrush(Color.Lime), new Thickness(4));
+			desktop.Render();
+			desktop.Render();
+
+			var row = FirstRow(table);
+			var inside = row.ActualBounds;
+			var last = row.GetCell(2).ContainerBounds;
+
+			// The band the rows and the header share, which is the table less its scrollbar gutter. Taken
+			// from the header's host so it owes nothing to the column arithmetic under test.
+			var band = HeaderOf(table).Parent.ContainerBounds.Width;
+
+			Assert.AreEqual(band, row.ContainerBounds.Width,
+				"the columns were measured against more than the rows have, so they overflow");
+			Assert.AreEqual(inside.Right, last.Right, "the last column overhangs the row");
+			Assert.AreEqual(
+				inside.Width,
+				row.GetCell(0).ContainerBounds.Width + row.GetCell(1).ContainerBounds.Width + last.Width,
+				"the columns do not tile the row's inside");
+		}
+
+		/// <summary>A widget's left edge in the screen's coordinates.</summary>
+		private static int Left(Widget widget) => widget.ToGlobal(Point.Zero).X;
+
+		/// <summary>
+		/// Where a column starts on screen. Read off the cells rather than assumed: a row's border moves
+		/// every column with it, and a hard-coded boundary would only be testing the default skin.
+		/// </summary>
+		private static int Boundary(VirtualTable<Entry> table, int column) =>
+			Left(FirstRow(table).GetCell(column));
+
+		/// <summary>Where the last column ends on screen.</summary>
+		private static int TrailingEdge(VirtualTable<Entry> table)
+		{
+			var last = FirstRow(table).GetCell(1);
+
+			return Left(last) + last.ContainerBounds.Width;
+		}
+
+		private static VirtualTableHeaderRow HeaderOf(VirtualTable<Entry> table)
+		{
+			var found = new List<VirtualTableHeaderRow>();
+			Gather(table, found);
+
+			return found[0];
+		}
+
+		/// <summary>
+		/// Columns wider than the viewport scroll sideways, and the row has to be wide enough for all of
+		/// them plus its own border - a row sized to the columns alone cuts the last one short.
+		/// </summary>
+		[Test]
+		public void ABorderedRowHoldsEveryColumnWhenTheyOverflow()
+		{
+			const int border = 4;
+			const int columns = 100 + 100 + 150;
+
+			var table = MakeTable(out var desktop);
+			table.Columns.Add(TableColumn.Text<Entry>("C", e => e.Name, ColumnSizing.Pixels(150)));
+			table.RowStyle.FocusOutline = new BorderStyle(new SolidBrush(Color.Lime), new Thickness(border));
+			desktop.Render();
+			desktop.Render();
+
+			var row = FirstRow(table);
+
+			Assert.AreEqual(columns, row.ActualBounds.Width, "the row's inside does not hold every column");
+			Assert.AreEqual(columns + border * 2, row.ContainerBounds.Width);
+		}
+
+		/// <summary>
+		/// A host that sizes itself to the table has to be told about the border too, or it hands back a
+		/// width the columns then have to share with it.
+		/// </summary>
+		[Test]
+		public void ABorderCountsTowardsTheWidthTheTableAsksFor()
+		{
+			const int border = 4;
+			var offer = new Point(2000, ViewportHeight);
+
+			var table = MakeTable(out var desktop);
+			table.RowStyle.FocusOutline = null;
+			desktop.Render();
+
+			var bare = table.Measure(offer).X;
+
+			table.RowStyle.FocusOutline = new BorderStyle(new SolidBrush(Color.Lime), new Thickness(border));
+			desktop.Render();
+			desktop.Render();
+
+			Assert.AreEqual(bare + border * 2, table.Measure(offer).X);
+		}
+
+		/// <summary>
+		/// The skin ships a focus outline, which every row reserves, so the skin's row height has to allow
+		/// for it - otherwise the default table squeezes its own text.
+		/// </summary>
+		[Test]
+		public void TheDefaultRowHeightLeavesACellTheRoomItAsksFor()
+		{
+			var table = new VirtualTable<Entry>
+			{
+				Overscan = 0,
+				Source = new InMemoryRowSource<Entry>(MakeRows(50))
+			};
+			table.Columns.Add(TableColumn.Text<Entry>("A", e => e.Name, ColumnSizing.Fill()));
+
+			var root = new Panel { Width = TableWidth, Height = ViewportHeight };
+			root.Widgets.Add(table);
+
+			var desktop = new Desktop
+			{
+				BoundsFetcher = () => new Rectangle(0, 0, TableWidth, ViewportHeight),
+				Root = root
+			};
+			desktop.Render();
+			desktop.Render();
+
+			var cell = FirstRow(table).GetCell(0);
+
+			Assert.IsNotNull(table.RowStyle.FocusOutline, "the skin stopped shipping an outline");
+			Assert.AreEqual(cell.Measure(new Point(TableWidth, ViewportHeight)).Y, cell.ContainerBounds.Height,
+				"the row's border ate into the text's own height");
+			Assert.AreEqual(
+				table.RowStyle.DefaultHeight,
+				FirstRow(table).ContainerBounds.Height,
+				"a default row is the height the skin says it is");
+		}
+
 		/// <summary>No outline configured, no space taken.</summary>
 		[Test]
 		public void NoOutlineCostsNothing()
 		{
 			var table = MakeTable(out var desktop);
+			table.RowStyle.FocusOutline = null;
 			table.FocusedRowIndex = 0;
 			desktop.Render();
 			desktop.Render();
@@ -769,6 +939,7 @@ namespace Myra.Tests.Virtualization
 				BoundsFetcher = () => new Rectangle(0, 0, TableWidth, ViewportHeight),
 				Root = root
 			};
+			table.RowStyle.FocusOutline = null;
 			desktop.Render();
 			desktop.Render();
 

@@ -96,6 +96,66 @@ namespace Myra.Tests.Virtualization
 			return names;
 		}
 
+		/// <summary>
+		/// The cursor is brought into view against the viewport as it ends up, not as it was. A key is
+		/// handled outside the layout pass, so anything that resizes the viewport before the next one -
+		/// here the header arriving - would otherwise leave the row that much short of the edge.
+		/// </summary>
+		[Test]
+		public void TheCursorLandsInsideAViewportThatResizedUnderIt()
+		{
+			var table = MakeTable(out var desktop);
+			table.ShowHeader = false;
+			desktop.Render();
+
+			for (var i = 0; i < VisibleRows + 2; i++)
+			{
+				table.OnKeyDown(Keys.Down);
+			}
+
+			// The header takes its band out of the viewport after the scroll was decided.
+			table.ShowHeader = true;
+			desktop.Render();
+			desktop.Render();
+
+			var cursor = RowAt(table, table.FocusedRowIndex);
+
+			Assert.IsNotNull(cursor, "the cursor row is not even bound");
+			Assert.LessOrEqual(
+				cursor.ContainerBounds.Bottom,
+				table.ViewportHeightForTest,
+				"the cursor row hangs below the viewport");
+		}
+
+		private static VirtualTableRow RowAt(VirtualTable<Entry> table, int index)
+		{
+			var rows = new List<VirtualTableRow>();
+			GatherRows(table, rows);
+
+			foreach (var row in rows)
+			{
+				if (row is not VirtualTableHeaderRow && row.RowIndex == index && row.Visible)
+				{
+					return row;
+				}
+			}
+
+			return null;
+		}
+
+		private static void GatherRows(Widget parent, List<VirtualTableRow> found)
+		{
+			if (parent is VirtualTableRow row)
+			{
+				found.Add(row);
+			}
+
+			foreach (var child in parent.Children)
+			{
+				GatherRows(child, found);
+			}
+		}
+
 		[Test]
 		public void TheArrowsWalkTheCursorAndTakeTheSelectionWithThem()
 		{
