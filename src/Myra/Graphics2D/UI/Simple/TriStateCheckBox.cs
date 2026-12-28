@@ -260,16 +260,6 @@ namespace Myra.Graphics2D.UI
 		/// <remarks>A skin saying nothing about this widget is answered by its check box style.</remarks>
 		internal override bool CanStyleBeNull => true;
 
-		/// <summary>
-		/// Takes the art a two-state check box wears, for a skin carrying no style of this widget's own.
-		/// </summary>
-		/// <param name="style">Style to read, or null for the stylesheet's own check box.</param>
-		/// <remarks>
-		/// The frame is a background in Myra's check box style and an image in others, so both are taken.
-		/// The hover state comes with it: <see cref="Widget"/> swaps to
-		/// <see cref="Widget.OverBackground"/> on its own while the mouse is inside. A check box has no
-		/// third state, so that one is left to <see cref="IndeterminateOpacity"/>.
-		/// </remarks>
 		/// <summary>Takes the art this widget's own style carries.</summary>
 		/// <param name="style">Style to read. Null leaves the box as it is.</param>
 		internal void TakeArtFrom(TriStateCheckBoxStyle? style)
@@ -290,6 +280,16 @@ namespace Myra.Graphics2D.UI
 			}
 		}
 
+		/// <summary>
+		/// Takes the art a two-state check box wears, for a skin carrying no style of this widget's own.
+		/// </summary>
+		/// <param name="style">Style to read, or null for the stylesheet's own check box.</param>
+		/// <remarks>
+		/// The frame is a background in Myra's check box style and an image in others, so both are taken.
+		/// The hover state comes with it: <see cref="Widget"/> swaps to
+		/// <see cref="Widget.OverBackground"/> on its own while the mouse is inside. A check box has no
+		/// third state, so that one is left to <see cref="IndeterminateOpacity"/>.
+		/// </remarks>
 		internal void TakeArtFrom(CheckButtonStyle? style)
 		{
 			var imageStyle = (style ?? Stylesheet.Current?.CheckBoxStyle)?.ImageStyle;

@@ -354,8 +354,6 @@ namespace Myra.Graphics2D.UI.Virtualization
 		}
 
 		/// <summary>The built-in glyph marker, which also stands in for an unsorted column.</summary>
-
-		/// <summary>The built-in glyph marker, which also stands in for an unsorted column.</summary>
 		/// <returns>The label.</returns>
 		private Label CreateDefaultMarker()
 		{
