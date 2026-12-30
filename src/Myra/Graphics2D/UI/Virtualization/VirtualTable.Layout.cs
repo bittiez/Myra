@@ -97,7 +97,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			var extent = _virtualizer.ExtentMap!.Extent;
 
-			var verticalGutter = extent > bounds.Height ? _scrollBars.VerticalWidth : 0;
+			// No gutter for a bar that will not be drawn: something shown in place of the rows suppresses
+			// both bars, and a gutter reserved for one of them would leave a strip of nothing beside a
+			// header that does not know to stop short of it.
+			var showingRows = CurrentState() == TableState.Rows;
+
+			var verticalGutter = showingRows && extent > bounds.Height ? _scrollBars.VerticalWidth : 0;
 			var viewportWidth = Math.Max(0, bounds.Width - verticalGutter);
 
 			// What a row leaves them, not what the table has: a row lays its cells out inside its own
@@ -107,9 +112,15 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			_columnWidthsChanged = ResolveColumnWidths(columnWidth);
 
+			// Before the header is placed, not after: the header is arranged at this offset, so clamping
+			// it later left the header a pass behind the rows - they stopped at the last column while it
+			// carried on sliding.
+			ClampHorizontalScroll(columnWidth);
+
 			var headerHeight = LayoutHeader(bounds, viewportWidth, columnWidth);
 
-			var horizontalGutter = _totalColumnWidth > columnWidth ? _scrollBars.HorizontalHeight : 0;
+			var horizontalGutter =
+				showingRows && _totalColumnWidth > columnWidth ? _scrollBars.HorizontalHeight : 0;
 			var viewportHeight = Math.Max(0, bounds.Height - horizontalGutter - headerHeight);
 
 			return new Rectangle(bounds.X, bounds.Y + headerHeight, viewportWidth, viewportHeight);
@@ -148,9 +159,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 			return resized;
 		}
 
-		private void ClampHorizontalScroll(int viewportWidth)
+		/// <summary>Pulls the sideways offset back to what the columns actually allow.</summary>
+		/// <param name="columnWidth">Width the columns are laid out in.</param>
+		private void ClampHorizontalScroll(int columnWidth)
 		{
-			var maximum = _totalColumnWidth - viewportWidth;
+			var maximum = _totalColumnWidth - columnWidth;
 			if (maximum < 0)
 			{
 				maximum = 0;
@@ -190,8 +203,26 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		/// <param name="bounds">The table's content rectangle.</param>
 		/// <param name="viewportBounds">The rows' rectangle, already below the header.</param>
-		private void UpdateScrollBars(Rectangle bounds, Rectangle viewportBounds)
+		private void UpdateScrollBars(Rectangle bounds, Rectangle viewportBounds, bool showingRows)
 		{
+			// Nothing to scroll while something is drawn in place of the rows: a live bar over a hidden
+			// viewport moves an offset the user cannot see the effect of.
+			if (!showingRows)
+			{
+				_scrollBars.Vertical.Extent = 0;
+				_scrollBars.Vertical.Viewport = viewportBounds.Height;
+				_scrollBars.Horizontal.Extent = 0;
+				_scrollBars.Horizontal.Viewport = viewportBounds.Width;
+
+				_scrollBars.Layout(new Rectangle(
+					bounds.X,
+					viewportBounds.Y,
+					bounds.Width,
+					bounds.Bottom - viewportBounds.Y));
+
+				return;
+			}
+
 			_scrollBars.Vertical.Extent = _virtualizer.ExtentMap!.Extent;
 			_scrollBars.Vertical.Viewport = viewportBounds.Height;
 			_scrollBars.Vertical.Position = _scrollOffset;
@@ -238,8 +269,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			if (state != _overlayState)
 			{
+				var previous = _overlayState;
+
 				ReplaceOverlay(state);
 				_overlayState = state;
+				RaiseStateChanged(previous, state);
 			}
 
 			_viewport.Visible = state == TableState.Rows;

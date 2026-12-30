@@ -9,6 +9,10 @@ namespace Myra.Tests.Virtualization
 	internal sealed class Entry
 	{
 		public string Name { get; set; }
+
+		/// <summary>A second text field, so a search over more than one column has somewhere to look.</summary>
+		public string Note { get; set; }
+
 		public int Level { get; set; }
 		public bool Flagged { get; set; }
 		public int? Score { get; set; }
@@ -38,8 +42,12 @@ namespace Myra.Tests.Virtualization
 			TableColumn.Number<Entry, Tag>("Tag", e => e.Tag);
 
 		public static Entry Row(string name = "x", int level = 0, bool flagged = false, int? score = null,
-			int tag = 0) =>
-			new Entry { Name = name, Level = level, Flagged = flagged, Score = score, Tag = new Tag { Id = tag } };
+			int tag = 0, string note = "") =>
+			new Entry
+			{
+				Name = name, Note = note, Level = level, Flagged = flagged, Score = score,
+				Tag = new Tag { Id = tag }
+			};
 	}
 
 	[TestFixture]
@@ -533,9 +541,170 @@ namespace Myra.Tests.Virtualization
 			Assert.Throws<ArgumentNullException>(() => visitor.VisitCompare<int>(null, CompareOp.Equal, 1));
 			Assert.Throws<ArgumentNullException>(() => visitor.VisitText(null, TextOp.Contains, "a", StringComparison.Ordinal));
 			Assert.Throws<ArgumentNullException>(() => visitor.VisitText(Columns.Name(), TextOp.Contains, null, StringComparison.Ordinal));
-			Assert.Throws<ArgumentNullException>(() => visitor.VisitIn<int>(null, new[] { 1 }));
-			Assert.Throws<ArgumentNullException>(() => visitor.VisitIn(Columns.Level(), null));
+			Assert.Throws<ArgumentNullException>(() => visitor.VisitIn<int>(null, CompareOp.Equal, new[] { 1 }));
+			Assert.Throws<ArgumentNullException>(() => visitor.VisitIn(Columns.Level(), CompareOp.Equal, null));
+			Assert.Throws<ArgumentNullException>(
+				() => visitor.VisitTextIn(null, TextOp.Contains, new[] { "a" }, StringComparison.Ordinal));
+			Assert.Throws<ArgumentNullException>(
+				() => visitor.VisitTextIn(Columns.Name(), TextOp.Contains, null, StringComparison.Ordinal));
 			Assert.Throws<ArgumentNullException>(() => visitor.VisitNull<int>(null, true));
+		}
+
+		/// <summary>
+		/// A text column orders by the comparison it matches by. Ordering went through
+		/// <c>Comparer&lt;string&gt;.Default</c>, which is the machine's current culture, while every
+		/// other test on the column honoured <see cref="TextColumn{T}.Comparison"/>.
+		/// </summary>
+		/// <remarks>
+		/// "a" against "B" is the pair that tells the comparisons apart: ordinally 'a' (97) outranks 'B'
+		/// (66), while every case-insensitive comparison folds first and orders them alphabetically. A
+		/// culture-ordered column answers the second way whatever it was asked for, which is the bug.
+		/// </remarks>
+		[Test]
+		public void ATextColumnOrdersByTheComparisonItMatchesBy()
+		{
+			var name = Columns.Name();
+
+			// OrdinalIgnoreCase by default, which both halves honour.
+			Assert.IsTrue(PredicateVisitor<Entry>.Compile(name.Equal("boat"))(Columns.Row("BOAT")),
+				"equality stopped honouring the column");
+			Assert.IsTrue(PredicateVisitor<Entry>.Compile(name.Less("B"))(Columns.Row("a")));
+
+			name.Comparison = StringComparison.Ordinal;
+			Assert.IsFalse(PredicateVisitor<Entry>.Compile(name.Less("B"))(Columns.Row("a")),
+				"ordered alphabetically, where the column asked for ordinal");
+
+			name.Comparison = StringComparison.InvariantCultureIgnoreCase;
+			Assert.IsTrue(PredicateVisitor<Entry>.Compile(name.Less("B"))(Columns.Row("a")));
+		}
+
+		/// <summary>A value type with no string in sight is unaffected by any of it.</summary>
+		[Test]
+		public void ANonStringColumnKeepsItsOwnDefaultComparer()
+		{
+			var level = Columns.Level();
+
+			Assert.IsTrue(PredicateVisitor<Entry>.Compile(level.Equal(5))(Columns.Row(level: 5)));
+			Assert.IsTrue(PredicateVisitor<Entry>.Compile(level.Less(5))(Columns.Row(level: 4)));
+		}
+
+		/// <summary>Equality over a set is the classic membership test.</summary>
+		[Test]
+		public void ASetMatchesAnyOfItsValuesByEquality()
+		{
+			var match = PredicateVisitor<Entry>.Compile(Columns.Level().In(2, 4, 6));
+
+			Assert.IsTrue(match(Columns.Row(level: 4)));
+			Assert.IsFalse(match(Columns.Row(level: 5)));
+		}
+
+		/// <summary>
+		/// A set carries its operator, so it means "any value satisfies this" rather than equality alone.
+		/// </summary>
+		[Test]
+		public void ASetAppliesTheOperatorItCarries()
+		{
+			var level = Columns.Level();
+
+			var below = PredicateVisitor<Entry>.Compile(level.AnyOf(CompareOp.Less, 3, 10));
+			var above = PredicateVisitor<Entry>.Compile(level.AnyOf(CompareOp.Greater, 3, 10));
+
+			Assert.IsTrue(below(Columns.Row(level: 5)), "5 is below one of them");
+			Assert.IsFalse(below(Columns.Row(level: 20)));
+			Assert.IsTrue(above(Columns.Row(level: 5)), "5 is above one of them");
+			Assert.IsFalse(above(Columns.Row(level: 1)));
+		}
+
+		/// <summary>A text set tests each value with the column's comparison.</summary>
+		[Test]
+		public void ATextSetMatchesAnyOfItsValues()
+		{
+			var name = Columns.Name();
+
+			var any = PredicateVisitor<Entry>.Compile(name.ContainsAny("boa", "cart"));
+
+			Assert.IsTrue(any(Columns.Row("The BOAT")), "the column ignores case, so this one matches");
+			Assert.IsTrue(any(Columns.Row("A cartload")));
+			Assert.IsFalse(any(Columns.Row("Nothing here")));
+		}
+
+		/// <summary>A text set honours a comparison it is given over the column's own.</summary>
+		[Test]
+		public void ATextSetTakesTheComparisonItIsGiven()
+		{
+			var name = Columns.Name();
+
+			var sensitive = PredicateVisitor<Entry>.Compile(
+				name.AnyOf(TextOp.StartsWith, new[] { "The" }, StringComparison.Ordinal));
+
+			Assert.IsTrue(sensitive(Columns.Row("The Boat")));
+			Assert.IsFalse(sensitive(Columns.Row("the boat")));
+		}
+
+		/// <summary>An empty set matches nothing, whichever operator it carries.</summary>
+		[Test]
+		public void AnEmptySetMatchesNothing()
+		{
+			var empty = PredicateVisitor<Entry>.Compile(Columns.Level().In());
+			var emptyText = PredicateVisitor<Entry>.Compile(Columns.Name().ContainsAny());
+
+			Assert.IsFalse(empty(Columns.Row(level: 0)));
+			Assert.IsFalse(emptyText(Columns.Row("anything")));
+		}
+
+		/// <summary>
+		/// A column says whether null means anything for it, which is what decides whether a pane offers
+		/// a null test at all.
+		/// </summary>
+		[Test]
+		public void AColumnSaysWhetherItCanHoldNull()
+		{
+			Assert.IsFalse(Columns.Level().AllowsNull, "an int column cannot");
+			Assert.IsTrue(Columns.Score().AllowsNull, "a nullable int column can");
+			Assert.IsTrue(Columns.Name().AllowsNull, "a text column can");
+		}
+
+		/// <summary>The escape hatch runs in memory, which is the only place a delegate can run.</summary>
+		[Test]
+		public void AnArbitraryTestRunsInMemory()
+		{
+			var name = Columns.Name();
+			var vowel = name.Matches(
+				value => value.Length > 0 && "aeiouAEIOU".IndexOf(value[0]) >= 0,
+				"starts with a vowel");
+
+			var match = PredicateVisitor<Entry>.Compile(vowel);
+
+			Assert.IsTrue(match(Columns.Row("Anvil")));
+			Assert.IsFalse(match(Columns.Row("Boat")));
+			Assert.AreSame(name, vowel.TargetColumn, "the column it reads is not findable");
+			Assert.AreEqual("starts with a vowel", ((PredicateClause<Entry>)vowel).Description);
+		}
+
+		/// <summary>
+		/// It composes like any other clause, so a tree holding one still works wherever it can run.
+		/// </summary>
+		[Test]
+		public void AnArbitraryTestComposesWithTheRest()
+		{
+			var name = Columns.Name();
+			var level = Columns.Level();
+
+			var match = PredicateVisitor<Entry>.Compile(
+				name.Matches(value => value.StartsWith("A")) & level.Greater(3));
+
+			Assert.IsTrue(match(Columns.Row("Anvil", 5)));
+			Assert.IsFalse(match(Columns.Row("Anvil", 1)));
+			Assert.IsFalse(match(Columns.Row("Boat", 5)));
+		}
+
+		[Test]
+		public void AnArbitraryTestNeedsATest()
+		{
+			Assert.Throws<ArgumentNullException>(() => Columns.Level().Matches(null));
+			Assert.Throws<ArgumentNullException>(() => new PredicateClause<Entry>(null));
+			Assert.Throws<ArgumentNullException>(
+				() => new PredicateVisitor<Entry>().VisitPredicate(null));
 		}
 	}
 }

@@ -42,11 +42,36 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="comparison">Comparison to use.</param>
 		void VisitText(TextColumn<T> column, TextOp op, string value, StringComparison comparison);
 
-		/// <summary>Visits a set membership test.</summary>
+		/// <summary>Visits a set test, which matches when any value satisfies the operator.</summary>
 		/// <typeparam name="TValue">Column's value type.</typeparam>
 		/// <param name="column">Column supplying the value to look up.</param>
-		/// <param name="values">Accepted values. May be empty, which matches nothing.</param>
-		void VisitIn<TValue>(TableColumn<T, TValue> column, IReadOnlyList<TValue> values);
+		/// <param name="op">How each value is tested; equality is the classic set membership.</param>
+		/// <param name="values">Accepted values. Empty matches nothing.</param>
+		void VisitIn<TValue>(TableColumn<T, TValue> column, CompareOp op, IReadOnlyList<TValue> values);
+
+		/// <summary>Visits a text set test, which matches when any value satisfies the operator.</summary>
+		/// <param name="column">Column supplying the text.</param>
+		/// <param name="op">How each value is tested.</param>
+		/// <param name="values">Accepted values. Empty matches nothing.</param>
+		/// <param name="comparison">How the text is compared.</param>
+		void VisitTextIn(
+			TextColumn<T> column,
+			TextOp op,
+			IReadOnlyList<string> values,
+			StringComparison comparison
+		);
+
+		/// <summary>Visits a search for several terms across several columns.</summary>
+		/// <param name="clause">The search, with the columns and terms it covers.</param>
+		void VisitFreeText(FreeTextClause<T> clause);
+
+		/// <summary>Visits an arbitrary test.</summary>
+		/// <param name="clause">The test, with whatever it says about itself.</param>
+		/// <exception cref="NotSupportedException">
+		/// The implementation cannot run a delegate - anything that has to send the filter somewhere.
+		/// Refusing is the contract: silently matching everything would hand back the wrong rows.
+		/// </exception>
+		void VisitPredicate(PredicateClause<T> clause);
 
 		/// <summary>Visits a null test.</summary>
 		/// <typeparam name="TValue">Column's value type.</typeparam>

@@ -30,6 +30,21 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private Widget?[] _headerMarkers = Array.Empty<Widget?>();
 		private int[] _headerMarkerKeys = Array.Empty<int>();
 		private HorizontalStackPanel?[] _headerGroups = Array.Empty<HorizontalStackPanel?>();
+
+		/// <summary>
+		/// Cells from <see cref="HeaderCellFactory"/> that left the table's caption out, which are the
+		/// ones that have to be measured whole and that the header stops writing into. Null at every
+		/// other slot.
+		/// </summary>
+		private Widget?[] _selfSizedHeaderCells = Array.Empty<Widget?>();
+
+		/// <summary>
+		/// What sits inside each header cell's padding: the header's own stack, or a cell from
+		/// <see cref="HeaderCellFactory"/>.
+		/// </summary>
+		private Widget?[] _headerContents = Array.Empty<Widget?>();
+
+		private Func<TableHeaderContext<T>, Widget>? _headerCellFactory;
 		private TriStateCheckBoxStyle? _selectionCheckStyle;
 		private int _selectionColumnWidth = SelectionColumn<T>.DefaultWidth;
 		private Func<SortSpec<T>, int, Widget>? _sortMarkerFactory;
@@ -71,6 +86,47 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// Columns that cannot be ordered never respond.
 		/// </summary>
 		public bool SortOnHeaderClick { get; set; } = true;
+
+		/// <summary>
+		/// Builds a header cell from the widgets the table would have used, or replaces it outright. Null
+		/// uses the built-in cell.
+		/// </summary>
+		/// <remarks>
+		/// Called once per column when the column set changes, not per sort or per pass. A cell keeping
+		/// <see cref="TableHeaderContext{T}.Caption"/> goes on being written to by the header - its text,
+		/// its ellipsis cap, and its marker swapped as the sort moves; one that leaves it out is measured
+		/// whole instead and is left to size its own contents. Either way the table keeps the cell's
+		/// padding, its clipping, and the click that sorts the column.
+		/// <para>
+		/// A <see cref="SelectionColumn{T}"/>'s header is not built here - its select-all box comes from
+		/// <see cref="TableRowSelection{T}.CheckFactory"/>, and two seams onto one widget is worse than
+		/// the gap.
+		/// </para>
+		/// </remarks>
+		public Func<TableHeaderContext<T>, Widget>? HeaderCellFactory
+		{
+			get => _headerCellFactory;
+
+			set
+			{
+				if (value == _headerCellFactory)
+				{
+					return;
+				}
+
+				_headerCellFactory = value;
+
+				// Every cell came from the old factory, so none of them can be kept. Rebuilt on the next
+				// pass rather than here, since the header is laid out against column widths that a table
+				// which has not had one yet does not have.
+				_cellsDirty = true;
+
+				// Auto columns were sized against the old cells, and a new one answers for its own width.
+				_sampleDirty = true;
+
+				InvalidateMeasure();
+			}
+		}
 
 		/// <summary>
 		/// Builds the sort indicator for a sorted column, given its <see cref="SortSpec{T}"/> and its
@@ -130,6 +186,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_headerMarkerKeys = new int[EffectiveColumnCount];
 			_headerGroups = new HorizontalStackPanel?[EffectiveColumnCount];
 			_headerChecks = new TableCheckBox<T>?[EffectiveColumnCount];
+			_selfSizedHeaderCells = new Widget?[EffectiveColumnCount];
+			_headerContents = new Widget?[EffectiveColumnCount];
 
 			var cells = new Widget[EffectiveColumnCount];
 			for (var i = 0; i < cells.Length; i++)
@@ -164,15 +222,23 @@ namespace Myra.Graphics2D.UI.Virtualization
 					continue;
 				}
 
-				var caption = _headerCaptions[i]!;
 				var rank = SortRankOf(EffectiveColumn(i));
+
+				ApplyMarker(i, rank);
+
+				if (_selfSizedHeaderCells[i] != null)
+				{
+					// The caption is not in this cell, so writing to it would move nothing on screen.
+					continue;
+				}
+
+				var caption = _headerCaptions[i]!;
 
 				caption.Text = EffectiveColumn(i).Header;
 				// Null follows the cells, so a right-aligned number column does not sit under a left-aligned
 				// caption.
 				_headerGroups[i]!.HorizontalAlignment =
 					EffectiveColumn(i).HeaderAlignment ?? ResolveAlignment(EffectiveColumn(i));
-				ApplyMarker(i, rank);
 
 				// The caption is capped at what the marker leaves, so it ellipsizes rather than pushing
 				// the marker out of the column. Capping rather than padding keeps the two adjacent.
@@ -190,19 +256,72 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="index">Column position.</param>
 		/// <returns>The width, or 0 before the header exists.</returns>
 		/// <remarks>
-		/// Measured on a free label rather than the header's own, whose width is already capped to what
-		/// the column allows - asking it would answer with the number this is meant to replace.
+		/// Three ways to answer, by what the cell is:
+		/// <list type="bullet">
+		/// <item>A cell holding no caption is measured whole, there being nothing else to ask.</item>
+		/// <item>The header's own cell is arithmetic - a free label plus the marker's reserved room -
+		/// because its caption is already capped to the column's width, so asking it would answer with the
+		/// number this is meant to replace.</item>
+		/// <item>A cell that kept the caption and added beside it is measured whole with the cap lifted,
+		/// which is the only way to count what it added.</item>
+		/// </list>
 		/// </remarks>
 		internal int HeaderNaturalWidth(int index)
 		{
-			if (index >= _headerCaptions.Length || _headerCaptions[index] is not { } caption)
+			if (index >= _headerCaptions.Length)
 			{
 				return 0;
 			}
 
-			var gauge = new Label { Wrap = false, Text = caption.Text, Font = caption.Font };
+			if (_selfSizedHeaderCells[index] is { } selfSized)
+			{
+				return selfSized.Measure(UnboundedMeasure).X + HeaderStyle.Padding.Width;
+			}
 
-			return gauge.Measure(UnboundedMeasure).X + HeaderChrome(index, SortRankOf(EffectiveColumn(index)));
+			if (_headerCaptions[index] is not { } caption)
+			{
+				return 0;
+			}
+
+			var rank = SortRankOf(EffectiveColumn(index));
+
+			if (_headerCellFactory == null || _headerContents[index] is not { } content)
+			{
+				var gauge = new Label { Wrap = false, Text = caption.Text, Font = caption.Font };
+
+				return gauge.Measure(UnboundedMeasure).X + HeaderChrome(index, rank);
+			}
+
+			// Two things are taken out of the way first, and both have to be:
+			//
+			//   the cap, because it is the width the column already allows, so measuring under it reports
+			//   the width the cell has rather than the width it wants;
+			//
+			//   the marker, because its width moves with the sort - a visible ascending glyph, a wider
+			//   descending one, nothing at all when unsorted - and a column whose width followed that
+			//   would resize under every header click. Its reserved room is added back instead, the same
+			//   room the header's own cell reserves whether or not it is sorted.
+			//
+			// Reached while sampling auto widths, not per pass.
+			var capped = caption.MaxWidth;
+			var markerWidget = _headerMarkers[index];
+			var markerShown = markerWidget?.Visible ?? false;
+
+			caption.MaxWidth = null;
+			if (markerWidget != null)
+			{
+				markerWidget.Visible = false;
+			}
+
+			var natural = content.Measure(UnboundedMeasure).X;
+
+			caption.MaxWidth = capped;
+			if (markerWidget != null)
+			{
+				markerWidget.Visible = markerShown;
+			}
+
+			return natural + MarkerReserve(index, rank) + HeaderStyle.Padding.Width;
 		}
 
 		/// <summary>
@@ -299,13 +418,21 @@ namespace Myra.Graphics2D.UI.Virtualization
 			marker.Margin = new Thickness(HeaderStyle.SortMarkerSpacing, 0, 0, 0);
 			marker.VerticalAlignment = VerticalAlignment.Center;
 
-			var group = _headerGroups[index]!;
-			if (group.Widgets.Count > 1)
+			// Swapped where the old marker actually sits rather than in the header's own stack, so a
+			// cell from HeaderCellFactory that took the marker elsewhere still follows the sort.
+			var previous = _headerMarkers[index];
+			if (previous?.Parent is Container host)
 			{
-				group.Widgets.RemoveAt(1);
+				// Not every container keeps its children in the list it shows here, and one that does
+				// not leaves the new marker unplaced rather than throwing on a position of -1.
+				var at = host.Widgets.IndexOf(previous);
+				if (at >= 0)
+				{
+					host.Widgets.RemoveAt(at);
+					host.Widgets.Insert(at, marker);
+				}
 			}
 
-			group.Widgets.Insert(1, marker);
 			_headerMarkers[index] = marker;
 		}
 
@@ -341,7 +468,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			check.Bind(new TableCheckContext<T>(
 				TableCheckKind.SelectAll,
-				CheckStateOf(State),
+				CheckStateOf(SelectionState),
 				-1, default,
 				false
 			));
@@ -445,10 +572,50 @@ namespace Myra.Graphics2D.UI.Virtualization
 			_headerMarkerKeys[index] = UnsortedMarkerKey;
 			_headerGroups[index] = group;
 
+			Widget content = group;
+			if (_headerCellFactory != null)
+			{
+				var rank = SortRankOf(EffectiveColumn(index));
+
+				content = _headerCellFactory(new TableHeaderContext<T>(
+					EffectiveColumn(index),
+					index,
+					rank < 0 ? null : Sort[rank],
+					caption,
+					marker
+				)) ?? throw new InvalidOperationException("HeaderCellFactory returned null.");
+
+				// A cell that kept the caption is still the header's to drive; one that did not has to
+				// answer for its own width, since the caption it would have been measured by is no
+				// longer anywhere in it.
+				_selfSizedHeaderCells[index] = Holds(content, caption) ? null : content;
+			}
+
+			_headerContents[index] = content;
+
 			var cell = new Panel { ClipToBounds = true, Padding = HeaderStyle.Padding };
-			cell.Widgets.Add(group);
+			cell.Widgets.Add(content);
 
 			return cell;
+		}
+
+		/// <summary>
+		/// Whether <paramref name="candidate"/> sits somewhere inside <paramref name="root"/>.
+		/// </summary>
+		/// <param name="root">Widget to search.</param>
+		/// <param name="candidate">Widget to look for.</param>
+		/// <returns>True when it is inside, or is <paramref name="root"/> itself.</returns>
+		private static bool Holds(Widget root, Widget candidate)
+		{
+			for (var widget = candidate; widget != null; widget = widget.Parent)
+			{
+				if (ReferenceEquals(widget, root))
+				{
+					return true;
+				}
+			}
+
+			return false;
 		}
 
 		/// <summary>

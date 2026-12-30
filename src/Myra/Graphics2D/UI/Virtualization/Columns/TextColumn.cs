@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using FontStashSharp.RichText;
 
 namespace Myra.Graphics2D.UI.Virtualization
@@ -32,6 +33,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 			: base(header, accessor, sizing, remoteKey)
 		{
 			Comparison = comparison;
+
+			// Vended here rather than in the factory, so a column built directly offers the same tests.
+			// Assigning null is how a column opts out; ResetFilterSupport puts it back.
+			ResetFilterSupport();
 		}
 
 		/// <summary>Clause matching rows whose text contains a value.</summary>
@@ -93,6 +98,31 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
 		public FilterClause<T> NotEqual(string value, StringComparison comparison) =>
 			!Equal(value, comparison);
+
+		/// <summary>
+		/// Clause matching rows where <b>any</b> of a set satisfies <paramref name="op"/>. An empty set
+		/// matches nothing.
+		/// </summary>
+		/// <param name="op">How each value is tested.</param>
+		/// <param name="values">Values to test against.</param>
+		/// <param name="comparison">Comparison to use, or null for the column's own.</param>
+		/// <returns>The clause.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="values"/> is null, or a value is.</exception>
+		public FilterClause<T> AnyOf(
+			TextOp op,
+			IReadOnlyList<string> values,
+			StringComparison? comparison = null
+		) =>
+			new TextInClause<T>(this, op, values, comparison ?? Comparison);
+
+		/// <summary>Clause matching rows whose text contains any of a set.</summary>
+		/// <param name="values">Values to look for.</param>
+		/// <returns>The clause.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="values"/> is null, or a value is.</exception>
+		public FilterClause<T> ContainsAny(params string[] values) => AnyOf(TextOp.Contains, values);
+
+		/// <inheritdoc />
+		public override void ResetFilterSupport() => FilterSupport = TextFilters.For(this);
 
 		/// <inheritdoc />
 		public override Widget CreateCell() =>

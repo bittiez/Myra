@@ -852,7 +852,7 @@ namespace Myra.Tests.Virtualization
 
 			Click(desktop, HeaderCell(table, 0));
 
-			Assert.AreEqual(TableSelectionState.None, table.State);
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
 		}
 
 		[Test]
@@ -1119,7 +1119,7 @@ namespace Myra.Tests.Virtualization
 			DragBy(desktop, Boundary(table, 0), 20);
 
 			CollectionAssert.IsEmpty(table.Sort, "a boundary grab must be consumed before the header click");
-			Assert.AreEqual(TableSelectionState.None, table.State);
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
 		}
 
 		[Test]

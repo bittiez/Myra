@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace Myra.Graphics2D.UI.Virtualization
 {
@@ -219,6 +220,31 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <returns>The new cell.</returns>
 		public abstract Widget CreateCell();
 
+		/// <summary>
+		/// Whether this column can hold null, and so whether a null test says anything about it. False for
+		/// a column over a non-nullable value type, where a pane offering "is null" would offer nothing,
+		/// and for one that carries no value at all.
+		/// </summary>
+		public virtual bool AllowsNull => false;
+
+		/// <summary>
+		/// What this column offers a filtering UI, or null to offer nothing. A column type that has tests
+		/// to offer fills this in when it is built, so assigning null is how a column opts out.
+		/// </summary>
+		public FilterSupport<T>? FilterSupport { get; set; }
+
+		/// <summary>
+		/// Whether this column can be filtered at all: it offers tests, and it has a name a source and a
+		/// stored filter can refer to it by.
+		/// </summary>
+		public bool IsFilterable => FilterSupport != null && RemoteKey != null;
+
+		/// <summary>
+		/// Puts <see cref="FilterSupport"/> back to what this column type vends, undoing both a narrowing
+		/// and an opt-out. Clears it for a column type that vends nothing.
+		/// </summary>
+		public virtual void ResetFilterSupport() => FilterSupport = null;
+
 		/// <summary>Refills a cell from a row.</summary>
 		/// <param name="cell">Cell previously returned by <see cref="CreateCell"/>.</param>
 		/// <param name="item">Row to read.</param>
@@ -326,6 +352,38 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
 		public FilterClause<T> In(params TValue[] values) => new InClause<T, TValue>(this, values);
 
+		/// <summary>
+		/// Clause matching rows where <b>any</b> of a set satisfies <paramref name="op"/>. An empty set
+		/// matches nothing.
+		/// </summary>
+		/// <param name="op">How each value is tested.</param>
+		/// <param name="values">Values to test against.</param>
+		/// <returns>The clause.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+		public FilterClause<T> AnyOf(CompareOp op, params TValue[] values) =>
+			new InClause<T, TValue>(this, values, op);
+
+		/// <summary>
+		/// Clause matching rows whose value satisfies an arbitrary test, for something the other clauses
+		/// cannot say.
+		/// </summary>
+		/// <param name="predicate">Test over the cell value.</param>
+		/// <param name="description">Human-readable name, or null for a generic one.</param>
+		/// <returns>The clause.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="predicate"/> is null.</exception>
+		/// <remarks>In-memory only - see <see cref="PredicateClause{T}"/> for what that costs.</remarks>
+		public FilterClause<T> Matches(Func<TValue, bool> predicate, string? description = null)
+		{
+			if (predicate == null)
+			{
+				throw new ArgumentNullException(nameof(predicate));
+			}
+
+			var accessor = Accessor;
+
+			return new PredicateClause<T>(item => predicate(accessor(item)), this, description);
+		}
+
 		/// <summary>Clause matching rows whose value is null.</summary>
 		/// <returns>The clause.</returns>
 		public FilterClause<T> IsNull() => new NullClause<T, TValue>(this, true);
@@ -333,6 +391,61 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Clause matching rows whose value is not null.</summary>
 		/// <returns>The clause.</returns>
 		public FilterClause<T> IsNotNull() => new NullClause<T, TValue>(this, false);
+
+		/// <inheritdoc />
+		/// <remarks>
+		/// True for a reference type and for <see cref="Nullable{T}"/>, which is what
+		/// <c>default(TValue) is null</c> asks - answered here because this is where
+		/// <typeparamref name="TValue"/> is known at all.
+		/// </remarks>
+		public override bool AllowsNull => default(TValue) is null;
+
+		/// <summary>
+		/// Turns a value collected by a UI into this column's own type.
+		/// </summary>
+		/// <param name="raw">Value as the UI had it - typically text, or already the right type.</param>
+		/// <returns>The converted value.</returns>
+		/// <exception cref="ArgumentException">Nothing was given for a column that cannot hold null.</exception>
+		/// <exception cref="FormatException"><paramref name="raw"/> does not read as this column's type.</exception>
+		/// <exception cref="InvalidCastException">There is no conversion to this column's type.</exception>
+		/// <remarks>
+		/// The one place that knows <typeparamref name="TValue"/>, which is why the conversion lives here
+		/// rather than wherever the values were collected.
+		/// <para>
+		/// Parses under <see cref="CultureInfo.InvariantCulture"/>, so a filter means the same thing on
+		/// every machine that opens it. A column whose users type dates or decimals their own way
+		/// overrides this; nothing else here reads a culture.
+		/// </para>
+		/// </remarks>
+		public virtual TValue ConvertValue(object? raw)
+		{
+			if (raw is TValue typed)
+			{
+				return typed;
+			}
+
+			// Blank text is how a UI says "nothing", which is a value only for a column that holds null.
+			if (raw == null || (raw is string text && text.Length == 0))
+			{
+				if (AllowsNull)
+				{
+					return default!;
+				}
+
+				throw new ArgumentException($"'{Header}' holds no empty value.", nameof(raw));
+			}
+
+			var target = Nullable.GetUnderlyingType(typeof(TValue)) ?? typeof(TValue);
+
+			if (target.IsEnum)
+			{
+				return (TValue)(raw is string name
+					? Enum.Parse(target, name, ignoreCase: true)
+					: Enum.ToObject(target, raw));
+			}
+
+			return (TValue)Convert.ChangeType(raw, target, CultureInfo.InvariantCulture);
+		}
 
 		/// <summary>Orders rows by one column's value, in either direction.</summary>
 		private sealed class AccessorComparer : IComparer<T>

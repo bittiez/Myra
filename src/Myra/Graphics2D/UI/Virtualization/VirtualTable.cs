@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using Microsoft.Xna.Framework;
+using Myra.Events;
 using Myra.Graphics2D.UI.Styles;
 
 namespace Myra.Graphics2D.UI.Virtualization
@@ -44,8 +45,18 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Raised when the sort order changes.</summary>
 		public event EventHandler? SortChanged;
 
-		/// <summary>Raised when the filter changes.</summary>
+		/// <summary>Raised when <see cref="Filter"/> changes.</summary>
 		public event EventHandler? FilterChanged;
+
+		/// <summary>Raised when <see cref="BaseFilter"/> changes.</summary>
+		public event EventHandler? BaseFilterChanged;
+
+		/// <summary>
+		/// Raised when <see cref="EffectiveFilter"/> changes, which either of the other two does. The one
+		/// to handle for "the rows are about to change"; <see cref="FilterChanged"/> is the one to handle
+		/// when routing a filter pane, which has no business hearing about <see cref="BaseFilter"/>.
+		/// </summary>
+		public event EventHandler? EffectiveFilterChanged;
 
 		/// <summary>Raised when the scroll offset changes.</summary>
 		public event EventHandler? ScrollPositionChanged;
@@ -67,6 +78,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		private ITableSource<T>? _source;
 		private FilterClause<T>? _filter;
+		private FilterClause<T>? _baseFilter;
+
+		/// <summary>Cached <see cref="EffectiveFilter"/>; <c>_effectiveValid</c> says whether it stands.</summary>
+		private FilterClause<T>? _effectiveFilter;
+		private bool _effectiveValid = true;
 		private RowSizing _rowSizing = RowSizing.Auto();
 
 		private ColumnSizing[] _sizings = Array.Empty<ColumnSizing>();
@@ -173,6 +189,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 		/// <summary>
 		/// Rows to keep, or null for all of them. Assigning bumps <see cref="QueryVersion"/>.
+		/// <para>
+		/// The filter a pane produces, routed in by the consumer. ANDed with <see cref="BaseFilter"/>
+		/// before the source sees anything.
+		/// </para>
 		/// </summary>
 		public FilterClause<T>? Filter
 		{
@@ -186,8 +206,215 @@ namespace Myra.Graphics2D.UI.Virtualization
 				}
 
 				_filter = value;
-				BumpQueryVersion();
+				InvalidateFilter();
 				FilterChanged?.Invoke(this, EventArgs.Empty);
+				EffectiveFilterChanged?.Invoke(this, EventArgs.Empty);
+			}
+		}
+
+		/// <summary>
+		/// A first-pass filter of the consumer's own, ANDed ahead of <see cref="Filter"/>. Assigning bumps
+		/// <see cref="QueryVersion"/>.
+		/// </summary>
+		/// <remarks>
+		/// Nothing to do with a filter pane: it applies whenever it is set, with a pane, without one, and
+		/// with no user filter at all - a searchable view over a predefined subset is the case it exists
+		/// for. A pane is never shown this and cannot clear it.
+		/// </remarks>
+		public FilterClause<T>? BaseFilter
+		{
+			get => _baseFilter;
+
+			set
+			{
+				if (ReferenceEquals(_baseFilter, value))
+				{
+					return;
+				}
+
+				_baseFilter = value;
+				InvalidateFilter();
+				BaseFilterChanged?.Invoke(this, EventArgs.Empty);
+				EffectiveFilterChanged?.Invoke(this, EventArgs.Empty);
+			}
+		}
+
+		/// <summary>
+		/// A search box over several columns at once, ANDed in with the other two. Never null - an empty
+		/// <see cref="FreeTextFilter{T}.Value"/> searches nothing.
+		/// </summary>
+		/// <remarks>
+		/// Separate from <see cref="Filter"/> because it is a different kind of input: one text box over
+		/// many columns, rather than a test on one. Both grids this follows keep it separate too.
+		/// </remarks>
+		public FreeTextFilter<T> FreeText { get; }
+
+		/// <summary>
+		/// <see cref="BaseFilter"/>, <see cref="Filter"/> and <see cref="FreeText"/> together, which is the
+		/// only filter a source is ever given. Null when none of them is set.
+		/// </summary>
+		public FilterClause<T>? EffectiveFilter
+		{
+			get
+			{
+				if (_effectiveValid)
+				{
+					return _effectiveFilter;
+				}
+
+				// Composed once and kept: a query is built per layout pass, and a fresh AndClause per pass
+				// would defeat the source's own "same filter as last time" check.
+				_effectiveFilter = Combine(_baseFilter, _filter, FreeText.Build(SearchableColumns()));
+				_effectiveValid = true;
+
+				return _effectiveFilter;
+			}
+		}
+
+		/// <summary>Restarts the query for a change to what the search box holds.</summary>
+		private void OnFreeTextChanged()
+		{
+			InvalidateFilter();
+			EffectiveFilterChanged?.Invoke(this, EventArgs.Empty);
+		}
+
+		/// <summary>ANDs whichever of the filters are set.</summary>
+		/// <param name="parts">Filters to combine, any of them null.</param>
+		/// <returns>The composition, or null when none of them is set.</returns>
+		private static FilterClause<T>? Combine(params FilterClause<T>?[] parts)
+		{
+			FilterClause<T>? composed = null;
+
+			for (var i = 0; i < parts.Length; i++)
+			{
+				if (parts[i] is { } part)
+				{
+					composed = composed == null ? part : composed & part;
+				}
+			}
+
+			return composed;
+		}
+
+		/// <summary>
+		/// Text columns a search covers when <see cref="FreeTextFilter{T}.Columns"/> names none: every one
+		/// that can be filtered at all.
+		/// </summary>
+		/// <returns>The columns.</returns>
+		private TextColumn<T>[] SearchableColumns()
+		{
+			var found = new List<TextColumn<T>>();
+
+			for (var i = 0; i < Columns.Count; i++)
+			{
+				if (Columns[i] is TextColumn<T> text && text.IsFilterable)
+				{
+					found.Add(text);
+				}
+			}
+
+			return found.ToArray();
+		}
+
+		/// <summary>
+		/// Puts the table into <see cref="TableState.Error"/> and shows its error content, for a failure
+		/// the table could not have seen - a filter the consumer judged invalid before it ever reached a
+		/// source, say.
+		/// </summary>
+		/// <param name="error">Why, for whatever the error content shows.</param>
+		/// <exception cref="ArgumentNullException"><paramref name="error"/> is null.</exception>
+		/// <remarks>
+		/// A method rather than a settable <see cref="State"/>: a state the consumer could assign freely
+		/// would let them claim <see cref="TableState.Loading"/> over a table full of rows, which the next
+		/// pass would contradict. Cleared by <see cref="ClearError"/>, by <see cref="Refresh"/>, and by any
+		/// query change.
+		/// <para>
+		/// Raises no <see cref="FetchFailed"/>: nothing fetched, and the caller is holding the exception
+		/// already.
+		/// </para>
+		/// </remarks>
+		public void ShowError(Exception error)
+		{
+			if (error == null)
+			{
+				throw new ArgumentNullException(nameof(error));
+			}
+
+			LastError = error;
+			InvalidateArrange();
+		}
+
+		/// <summary>Drops an error, letting the table show whatever its rows say it should.</summary>
+		public void ClearError()
+		{
+			if (LastError == null)
+			{
+				return;
+			}
+
+			LastError = null;
+			InvalidateArrange();
+		}
+
+		/// <summary>Announces a state change.</summary>
+		/// <param name="previous">State left.</param>
+		/// <param name="current">State taken.</param>
+		private void RaiseStateChanged(TableState previous, TableState current) =>
+			StateChanged?.Invoke(this, new ValueChangedEventArgs<TableState>(previous, current));
+
+		/// <summary>
+		/// Every leaf of <see cref="EffectiveFilter"/> that tests <paramref name="column"/>.
+		/// </summary>
+		/// <param name="column">Column to look for.</param>
+		/// <returns>The clauses, in tree order; empty when the column is not filtered.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="column"/> is null.</exception>
+		/// <remarks>
+		/// Enough for a header glyph, a tooltip, or rebuilding the filter without this column's leaves.
+		/// Exact while the tree is an AND of per-column groups, which is the only shape a pane produces; a
+		/// leaf nested under a cross-column OR has no independent answer, since removing it changes what
+		/// the other column's filter means.
+		/// </remarks>
+		public IReadOnlyList<FilterClause<T>> ClausesFor(TableColumn<T> column)
+		{
+			if (column == null)
+			{
+				throw new ArgumentNullException(nameof(column));
+			}
+
+			if (EffectiveFilter == null)
+			{
+				return Array.Empty<FilterClause<T>>();
+			}
+
+			var found = new List<FilterClause<T>>();
+			Collect(EffectiveFilter, column, found);
+
+			return found;
+		}
+
+		/// <summary>Walks a clause tree, gathering the leaves that test one column.</summary>
+		/// <param name="clause">Clause to walk.</param>
+		/// <param name="column">Column to look for.</param>
+		/// <param name="found">Collected leaves.</param>
+		/// <remarks>
+		/// Reads <see cref="FilterClause{T}.TargetColumn"/> and <see cref="FilterClause{T}.Parts"/> rather
+		/// than testing for each kind of clause, so a clause type added later is walked without this
+		/// having to hear about it.
+		/// </remarks>
+		private static void Collect(
+			FilterClause<T> clause,
+			TableColumn<T> column,
+			List<FilterClause<T>> found)
+		{
+			if (ReferenceEquals(clause.TargetColumn, column))
+			{
+				found.Add(clause);
+			}
+
+			var parts = clause.Parts;
+			for (var i = 0; i < parts.Count; i++)
+			{
+				Collect(parts[i], column, found);
 			}
 		}
 
@@ -323,7 +550,22 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <see cref="FetchFailed"/> without setting this - a block the user cannot see must not blank an
 		/// otherwise healthy table. Cleared by <see cref="Refresh"/> and by any query change.
 		/// </summary>
-		public Exception? LastError { get; private set; }
+		/// <remarks>
+		/// Not public: the exception reaches a consumer through <see cref="FetchFailed"/>, and
+		/// <see cref="State"/> says what came of it. A second public way to ask invites the two to
+		/// disagree.
+		/// </remarks>
+		internal Exception? LastError { get; private set; }
+
+		/// <summary>Which of the table's contents is on screen.</summary>
+		/// <remarks>
+		/// Settled during layout, so it trails a change by one pass. Read it from
+		/// <see cref="StateChanged"/> rather than after assigning something.
+		/// </remarks>
+		public TableState State => _overlayState;
+
+		/// <summary>Raised when <see cref="State"/> changes, carrying the state it left and the one it took.</summary>
+		public event EventHandler<ValueChangedEventArgs<TableState>>? StateChanged;
 
 		#endregion
 
@@ -339,6 +581,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			// Matches KeyboardNavigation's default; the property keeps the two in step after that.
 			AcceptsKeyboardFocus = true;
+
+			FreeText = new FreeTextFilter<T>();
+			FreeText.Changed += OnFreeTextChanged;
 
 			Children.Add(_headerHost);
 			Children.Add(_viewport);
@@ -474,10 +719,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			ApplyPendingScrollIntoView();
 
-			ClampHorizontalScroll(viewportBounds.Width);
 			ClampScroll(viewportBounds.Height);
-			UpdateScrollBars(bounds, viewportBounds);
+
+			// Settled before the bars, which have nothing to scroll unless the rows are what is on screen.
 			UpdateStateOverlay(bounds);
+			UpdateScrollBars(bounds, viewportBounds, State == TableState.Rows);
 			UpdateBusyOverlay(bounds);
 
 			_viewport.Arrange(viewportBounds);

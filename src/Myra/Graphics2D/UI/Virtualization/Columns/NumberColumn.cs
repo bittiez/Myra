@@ -31,11 +31,18 @@ namespace Myra.Graphics2D.UI.Virtualization
 			: base(header, accessor, sizing, remoteKey)
 		{
 			Format = format;
+
+			// Vended here rather than in the factory, so a column built directly offers the same tests.
+			// Assigning null is how a column opts out; ResetFilterSupport puts it back.
+			ResetFilterSupport();
 		}
 
 		/// <inheritdoc />
 		protected internal override HorizontalAlignment DefaultHorizontalAlignment =>
 			Myra.Graphics2D.UI.HorizontalAlignment.Right;
+
+		/// <inheritdoc />
+		public override void ResetFilterSupport() => FilterSupport = NumberFilters.For(this);
 
 		/// <inheritdoc />
 		public override Widget CreateCell() =>

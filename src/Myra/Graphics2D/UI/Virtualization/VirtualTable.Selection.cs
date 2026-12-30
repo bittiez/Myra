@@ -63,7 +63,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// How much of the table is selected. O(1), and honest about an inverted selection whose
 		/// exclusions have not all resolved yet.
 		/// </summary>
-		public TableSelectionState State
+		public TableSelectionState SelectionState
 		{
 			get
 			{
@@ -341,7 +341,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				if (RowSelection.Mode == TableSelectionMode.Multi)
 				{
-					if (State == TableSelectionState.All)
+					if (SelectionState == TableSelectionState.All)
 					{
 						ClearSelection();
 					}

@@ -126,7 +126,7 @@ namespace Myra.Tests.Virtualization
 			table.SelectRange(0, 5);
 			table.SelectAll();
 
-			Assert.AreEqual(TableSelectionState.None, table.State);
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
 			CollectionAssert.IsEmpty(table.SelectedRows);
 		}
 
@@ -151,7 +151,7 @@ namespace Myra.Tests.Virtualization
 			table.SelectAll();
 
 			Assert.IsFalse(table.Selection.IsInverted);
-			Assert.AreEqual(TableSelectionState.None, table.State);
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
 		}
 
 		[Test]
@@ -192,7 +192,7 @@ namespace Myra.Tests.Virtualization
 			table.Sort.Add(Columns.Level().Descending());
 			desktop.Render();
 
-			Assert.AreEqual(TableSelectionState.None, table.State,
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState,
 				"a reorder makes every recorded index meaningless, so the rule is dropped");
 		}
 
@@ -286,7 +286,7 @@ namespace Myra.Tests.Virtualization
 			Assert.IsTrue(table.Selection.IsInverted);
 			CollectionAssert.IsEmpty(table.Selection.Keys, "nothing is listed, so nothing was walked");
 			Assert.AreEqual(400_000, table.Selection.Count);
-			Assert.AreEqual(TableSelectionState.All, table.State);
+			Assert.AreEqual(TableSelectionState.All, table.SelectionState);
 		}
 
 		[Test]
@@ -301,7 +301,7 @@ namespace Myra.Tests.Virtualization
 			Assert.IsTrue(table.Selection.IsInverted);
 			Assert.AreEqual(1, table.Selection.Keys.Count);
 			Assert.AreEqual(9, table.Selection.Count);
-			Assert.AreEqual(TableSelectionState.Some, table.State);
+			Assert.AreEqual(TableSelectionState.Some, table.SelectionState);
 			CollectionAssert.DoesNotContain(SelectedNames(table), "row 3");
 		}
 
@@ -314,7 +314,7 @@ namespace Myra.Tests.Virtualization
 
 			table.Select(3);
 
-			Assert.AreEqual(TableSelectionState.All, table.State);
+			Assert.AreEqual(TableSelectionState.All, table.SelectionState);
 			Assert.AreEqual(10, table.Selection.Count);
 		}
 
@@ -329,7 +329,7 @@ namespace Myra.Tests.Virtualization
 
 			Assert.IsFalse(table.Selection.IsInverted);
 			CollectionAssert.IsEmpty(table.Selection.Keys);
-			Assert.AreEqual(TableSelectionState.None, table.State);
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
 		}
 
 		[Test]
@@ -383,7 +383,7 @@ namespace Myra.Tests.Virtualization
 
 			table.Select(5);
 
-			Assert.AreEqual(TableSelectionState.Some, table.State);
+			Assert.AreEqual(TableSelectionState.Some, table.SelectionState);
 			Assert.IsTrue(table.IsSelected(5), "the user's decision holds even with no key to record it under");
 			CollectionAssert.IsEmpty(table.Selection.Keys, "there is no key to list yet");
 		}
@@ -438,12 +438,12 @@ namespace Myra.Tests.Virtualization
 			var source = SparseSource(10, 0);
 			var table = MakeTable(source, out var desktop);
 			table.Select(5);
-			Assert.AreEqual(TableSelectionState.Some, table.State);
+			Assert.AreEqual(TableSelectionState.Some, table.SelectionState);
 
 			table.Refresh();
 			desktop.Render();
 
-			Assert.AreEqual(TableSelectionState.None, table.State);
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
 			Assert.IsFalse(table.IsSelected(5));
 		}
 
@@ -455,16 +455,16 @@ namespace Myra.Tests.Virtualization
 		public void StateWalksNoneSomeAll()
 		{
 			var table = MakeTable(MakeRows(3), out _);
-			Assert.AreEqual(TableSelectionState.None, table.State);
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
 
 			table.Select(0);
-			Assert.AreEqual(TableSelectionState.Some, table.State);
+			Assert.AreEqual(TableSelectionState.Some, table.SelectionState);
 
 			table.SelectRange(0, 2);
-			Assert.AreEqual(TableSelectionState.All, table.State, "every row listed is All, not Some");
+			Assert.AreEqual(TableSelectionState.All, table.SelectionState, "every row listed is All, not Some");
 
 			table.ClearSelection();
-			Assert.AreEqual(TableSelectionState.None, table.State);
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
 		}
 
 		[Test]
@@ -479,7 +479,7 @@ namespace Myra.Tests.Virtualization
 			var table = MakeTable(source, out _);
 			table.SelectRange(0, 2);
 
-			Assert.AreEqual(TableSelectionState.Some, table.State);
+			Assert.AreEqual(TableSelectionState.Some, table.SelectionState);
 		}
 
 		#endregion
@@ -725,7 +725,7 @@ namespace Myra.Tests.Virtualization
 
 			ClickRow(desktop, 7);
 
-			Assert.AreEqual(TableSelectionState.None, table.State);
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
 		}
 
 		[Test]
@@ -739,7 +739,7 @@ namespace Myra.Tests.Virtualization
 			_mouse.IsRightButtonDown = true;
 			desktop.Render();
 
-			Assert.AreEqual(TableSelectionState.None, table.State, "right-click is the context menu's business");
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState, "right-click is the context menu's business");
 		}
 
 		[Test]
@@ -750,7 +750,7 @@ namespace Myra.Tests.Virtualization
 
 			ClickRow(desktop, 2);
 
-			Assert.AreEqual(TableSelectionState.None, table.State);
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
 		}
 
 		[Test]

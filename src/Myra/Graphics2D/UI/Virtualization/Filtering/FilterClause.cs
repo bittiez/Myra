@@ -37,6 +37,15 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="right">Right operand.</param>
 		/// <returns>The combined clause.</returns>
 		/// <exception cref="ArgumentNullException">Either operand is null.</exception>
+		/// <summary>
+		/// Column this clause tests, or null for one that composes others. Lets a reader walk a tree
+		/// without knowing what kinds of clause are in it.
+		/// </summary>
+		public virtual TableColumn<T>? TargetColumn => null;
+
+		/// <summary>Clauses this one composes, empty for a leaf.</summary>
+		public virtual IReadOnlyList<FilterClause<T>> Parts => Array.Empty<FilterClause<T>>();
+
 		public static FilterClause<T> operator &(FilterClause<T> left, FilterClause<T> right)
 		{
 			RequireOperands(left, right);

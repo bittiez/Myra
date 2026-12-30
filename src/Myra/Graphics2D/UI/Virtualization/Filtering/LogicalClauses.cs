@@ -14,6 +14,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Clauses that must all hold.</summary>
 		public IReadOnlyList<FilterClause<T>> Children { get; }
 
+		/// <inheritdoc />
+		public override IReadOnlyList<FilterClause<T>> Parts => Children;
+
 		/// <summary>Creates a conjunction over a copy of the given clauses.</summary>
 		/// <param name="children">Clauses to conjoin.</param>
 		/// <exception cref="ArgumentNullException"><paramref name="children"/> is null.</exception>
@@ -44,6 +47,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Clauses of which at least one must hold.</summary>
 		public IReadOnlyList<FilterClause<T>> Children { get; }
 
+		/// <inheritdoc />
+		public override IReadOnlyList<FilterClause<T>> Parts => Children;
+
 		/// <summary>Creates a disjunction over a copy of the given clauses.</summary>
 		/// <param name="children">Clauses to disjoin.</param>
 		/// <exception cref="ArgumentNullException"><paramref name="children"/> is null.</exception>
@@ -72,12 +78,16 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Clause whose result is inverted.</summary>
 		public FilterClause<T> Inner { get; }
 
+		/// <inheritdoc />
+		public override IReadOnlyList<FilterClause<T>> Parts { get; }
+
 		/// <summary>Creates a negation.</summary>
 		/// <param name="inner">Clause to negate.</param>
 		/// <exception cref="ArgumentNullException"><paramref name="inner"/> is null.</exception>
 		public NotClause(FilterClause<T> inner)
 		{
 			Inner = inner ?? throw new ArgumentNullException(nameof(inner));
+			Parts = new[] { Inner };
 		}
 
 		/// <inheritdoc />

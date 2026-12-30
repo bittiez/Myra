@@ -198,7 +198,7 @@ namespace Myra.Tests.Virtualization
 
 			Drag(desktop, ThumbGrip(), new Point(300 - 8, 120));
 
-			Assert.AreEqual(TableSelectionState.None, table.State,
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState,
 				"scroll input must be consumed before selection sees it");
 		}
 

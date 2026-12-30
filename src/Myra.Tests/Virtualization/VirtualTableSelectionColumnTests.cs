@@ -360,10 +360,10 @@ namespace Myra.Tests.Virtualization
 			var headerCentre = Header(table).GetCellForTest(0).ContainerBounds.Width / 2;
 
 			Click(desktop, table, headerCentre, 2);
-			Assert.AreEqual(TableSelectionState.All, table.State);
+			Assert.AreEqual(TableSelectionState.All, table.SelectionState);
 
 			Click(desktop, table, headerCentre, 2);
-			Assert.AreEqual(TableSelectionState.None, table.State);
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
 		}
 
 		/// <summary>
@@ -410,7 +410,7 @@ namespace Myra.Tests.Virtualization
 
 			Click(desktop, table, centre, headerHeight + RowHeight + RowHeight / 2);
 
-			Assert.AreEqual(TableSelectionState.None, table.State, "unticking the only row leaves nothing selected");
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState, "unticking the only row leaves nothing selected");
 		}
 
 		/// <summary>

@@ -17,7 +17,16 @@ namespace Myra.Graphics2D.UI.Virtualization
 				? _lastWindowLimit
 				: _virtualizer.RequiredPoolSize(ActualBounds.Height, Overscan);
 
-			return new TableQuery<T>(_lastWindowOffset, limit, _filter, Sort, QueryVersion);
+			return new TableQuery<T>(_lastWindowOffset, limit, EffectiveFilter, Sort, QueryVersion);
+		}
+
+		/// <summary>
+		/// Drops the composed filter and restarts the query, for a change to either half of it.
+		/// </summary>
+		private void InvalidateFilter()
+		{
+			_effectiveValid = false;
+			BumpQueryVersion();
 		}
 
 		private void BumpQueryVersion()

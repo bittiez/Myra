@@ -24,6 +24,11 @@
     <Compile Include="SearchableComboBoxTests.cs" />
     <Compile Include="SearchStrategyTests.cs" />
     <Compile Include="TriStateCheckBoxTests.cs" />
+    <Compile Include="Virtualization\VirtualTableHorizontalScrollTests.cs" />
+    <Compile Include="Virtualization\FreeTextFilterTests.cs" />
+    <Compile Include="Virtualization\ColumnFilterSupportTests.cs" />
+    <Compile Include="Virtualization\VirtualTableFilterApiTests.cs" />
+    <Compile Include="Virtualization\VirtualTableHeaderCellTests.cs" />
     <Compile Include="Virtualization\VirtualTableSelectionColumnTests.cs" />
     <Compile Include="Virtualization\VirtualTableReorderTests.cs" />
     <Compile Include="Virtualization\VirtualTableStylingTests.cs" />

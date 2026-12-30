@@ -26,6 +26,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 			ColumnSizing? sizing = null, string? remoteKey = null)
 			: base(header, accessor, sizing, remoteKey)
 		{
+			// Vended here rather than in the factory, so a column built directly offers the same tests.
+			// Assigning null is how a column opts out; ResetFilterSupport puts it back.
+			ResetFilterSupport();
 		}
 
 		/// <summary>Clause matching rows whose value is true.</summary>
@@ -39,6 +42,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <inheritdoc />
 		protected internal override HorizontalAlignment DefaultHorizontalAlignment =>
 			Myra.Graphics2D.UI.HorizontalAlignment.Center;
+
+		/// <inheritdoc />
+		public override void ResetFilterSupport() => FilterSupport = BoolFilters.For(this);
 
 		/// <inheritdoc />
 		public override Widget CreateCell() =>
