@@ -669,18 +669,23 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 		}
 
-		/// <summary>Drops the whole rule. A reorder or a new filter makes every recorded index meaningless.</summary>
-		private void ResetSelection()
-		{
-			var hadSelection = _inverted || _selectionKeys.Count > 0 || _pendingSelections.Count > 0;
+		/// <summary>Whether the selection is "everything except these".</summary>
+		internal bool IsSelectionInverted => _inverted;
 
-			_inverted = false;
-			_selectionKeys.Clear();
-			_pendingSelections.Clear();
+		/// <summary>
+		/// Drops what a reorder invalidates: everything recorded as a position rather than an identity -
+		/// the range anchor, the rows a shift-click would extend from, and selections still waiting on
+		/// rows to arrive, which are index ranges. The selection itself is keyed and survives.
+		/// </summary>
+		private void ResetSelectionAnchors()
+		{
+			var hadPending = _pendingSelections.Count > 0;
+
 			_rangeAnchor = -1;
 			_rangeBaseKeys = null;
+			_pendingSelections.Clear();
 
-			if (hadSelection)
+			if (hadPending)
 			{
 				RaiseSelectionChanged();
 			}

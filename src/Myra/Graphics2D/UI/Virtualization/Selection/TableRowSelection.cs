@@ -24,6 +24,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private bool _showColumn;
 		private bool _clickDeselects;
 		private bool _clearOnEscape = true;
+		private bool _clearOnFilter;
 		private Func<TableCheckKind, TableCheckBox<T>>? _checkFactory;
 
 		#endregion
@@ -71,6 +72,23 @@ namespace Myra.Graphics2D.UI.Virtualization
 			get => _clickDeselects;
 
 			set => Set(ref _clickDeselects, value);
+		}
+
+		/// <summary>Whether applying a different filter empties the selection.</summary>
+		/// <remarks>
+		/// Off by default, which is what AG Grid does: a selection is keyed, so it survives rows coming and
+		/// going on its own, and a user who picked three rows and then narrowed the view to find a fourth
+		/// has not asked to lose the three.
+		/// <para>
+		/// On is the simpler contract when a selection drives an action over "everything selected": with it
+		/// off, what the user can see and what they have selected can disagree.
+		/// </para>
+		/// </remarks>
+		public bool ClearOnFilter
+		{
+			get => _clearOnFilter;
+
+			set => Set(ref _clearOnFilter, value);
 		}
 
 		/// <summary>

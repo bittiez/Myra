@@ -25,6 +25,8 @@
     <Compile Include="SearchStrategyTests.cs" />
     <Compile Include="TriStateCheckBoxTests.cs" />
     <Compile Include="Virtualization\VirtualTableHorizontalScrollTests.cs" />
+    <Compile Include="Virtualization\FilterEntryTests.cs" />
+    <Compile Include="Virtualization\TableTermsTests.cs" />
     <Compile Include="Virtualization\FreeTextFilterTests.cs" />
     <Compile Include="Virtualization\ColumnFilterSupportTests.cs" />
     <Compile Include="Virtualization\VirtualTableFilterApiTests.cs" />

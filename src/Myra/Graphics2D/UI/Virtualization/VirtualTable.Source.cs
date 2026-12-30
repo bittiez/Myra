@@ -17,7 +17,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 				? _lastWindowLimit
 				: _virtualizer.RequiredPoolSize(ActualBounds.Height, Overscan);
 
-			return new TableQuery<T>(_lastWindowOffset, limit, EffectiveFilter, Sort, QueryVersion);
+			return new TableQuery<T>(_lastWindowOffset, limit, _appliedFilter, Sort, QueryVersion);
 		}
 
 		/// <summary>
@@ -26,7 +26,32 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private void InvalidateFilter()
 		{
 			_effectiveValid = false;
-			BumpQueryVersion();
+
+			if (FilterApply == FilterApplyMode.OnCommit)
+			{
+				// Held back rather than handed over: the source goes on answering the filter it was last
+				// given until something commits this one.
+				HasPendingFilter = true;
+
+				return;
+			}
+
+			Apply();
+		}
+
+		/// <summary>
+		/// Runs when the source has been given a different filter, as opposed to one merely being edited.
+		/// </summary>
+		private void OnFilterApplied()
+		{
+			// An inverted selection is "everything except these", and what "everything" means has just
+			// changed under it - so it would silently come to stand for a different set of rows. Cleared
+			// whatever the setting says, there being no honest alternative until an inverted selection
+			// carries the filter it was made under.
+			if (RowSelection.ClearOnFilter || IsSelectionInverted)
+			{
+				ClearSelection();
+			}
 		}
 
 		private void BumpQueryVersion()
@@ -44,9 +69,11 @@ namespace Myra.Graphics2D.UI.Virtualization
 			// Held against the version rather than as a one-shot, so an unrelated drain cannot clear it.
 			_suppressAnchorForVersion = QueryVersion;
 
-			// Every recorded index refers to the old ordering, so neither the selection rule nor the
-			// keyboard cursor can survive a reorder.
-			ResetSelection();
+			// Every recorded index refers to the old ordering, so the range anchor and the keyboard cursor
+			// cannot survive a reorder. The selection itself is keyed, and a key means the same row
+			// whatever order the rows arrive in, so it is left alone - see OnFilterApplied for the one
+			// case that is not true of.
+			ResetSelectionAnchors();
 			ResetCursor();
 
 			InvalidateMeasure();
@@ -67,6 +94,13 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private void OnColumnSetChanged()
 		{
 			ResubscribeColumns();
+
+			// A search that names no columns covers whichever ones are there, so the clause it composed
+			// has just gone stale.
+			if (FreeText.Value.Length > 0 && FreeText.Columns == null)
+			{
+				InvalidateFilter();
+			}
 
 			_cellsDirty = true;
 			_sampleDirty = true;

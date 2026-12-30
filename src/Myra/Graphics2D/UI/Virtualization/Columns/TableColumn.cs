@@ -220,6 +220,19 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <returns>The new cell.</returns>
 		public abstract Widget CreateCell();
 
+		/// <summary>This column's value from a row, boxed.</summary>
+		/// <param name="item">Row to read.</param>
+		/// <returns>The value.</returns>
+		/// <remarks>
+		/// For a caller that has no use for the value's type - collecting the distinct values a column
+		/// holds, say, which are a list of <see cref="object"/> whatever the column is. Binding a cell
+		/// goes through <see cref="Bind"/>, which stays typed.
+		/// <para>
+		/// Null for a column carrying no value of its own, which is also what it filters by.
+		/// </para>
+		/// </remarks>
+		public virtual object? GetValue(T item) => null;
+
 		/// <summary>
 		/// Whether this column can hold null, and so whether a null test says anything about it. False for
 		/// a column over a non-nullable value type, where a pane offering "is null" would offer nothing,
@@ -391,6 +404,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Clause matching rows whose value is not null.</summary>
 		/// <returns>The clause.</returns>
 		public FilterClause<T> IsNotNull() => new NullClause<T, TValue>(this, false);
+
+		/// <inheritdoc />
+		public override object? GetValue(T item) => Accessor(item);
 
 		/// <inheritdoc />
 		/// <remarks>

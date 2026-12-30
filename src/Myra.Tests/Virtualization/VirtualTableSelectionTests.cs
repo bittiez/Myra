@@ -192,8 +192,8 @@ namespace Myra.Tests.Virtualization
 			table.Sort.Add(Columns.Level().Descending());
 			desktop.Render();
 
-			Assert.AreEqual(TableSelectionState.None, table.SelectionState,
-				"a reorder makes every recorded index meaningless, so the rule is dropped");
+			CollectionAssert.AreEqual(new[] { "row 1" }, SelectedNames(table),
+				"a key means the same row whatever order the rows arrive in");
 		}
 
 		[Test]

@@ -5,6 +5,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Xna.Framework;
 using Myra.Events;
 using Myra.Graphics2D.UI.Styles;
@@ -83,6 +85,15 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>Cached <see cref="EffectiveFilter"/>; <c>_effectiveValid</c> says whether it stands.</summary>
 		private FilterClause<T>? _effectiveFilter;
 		private bool _effectiveValid = true;
+
+		/// <summary>
+		/// The filter the source has been given, which is <see cref="EffectiveFilter"/> as of the last
+		/// time one was applied. The two differ only while a change waits for
+		/// <see cref="CommitFilter"/>.
+		/// </summary>
+		private FilterClause<T>? _appliedFilter;
+
+		private FilterApplyMode _filterApply = FilterApplyMode.Live;
 		private RowSizing _rowSizing = RowSizing.Auto();
 
 		private ColumnSizing[] _sizings = Array.Empty<ColumnSizing>();
@@ -206,9 +217,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 				}
 
 				_filter = value;
-				InvalidateFilter();
 				FilterChanged?.Invoke(this, EventArgs.Empty);
-				EffectiveFilterChanged?.Invoke(this, EventArgs.Empty);
+				InvalidateFilter();
 			}
 		}
 
@@ -233,11 +243,44 @@ namespace Myra.Graphics2D.UI.Virtualization
 				}
 
 				_baseFilter = value;
-				InvalidateFilter();
 				BaseFilterChanged?.Invoke(this, EventArgs.Empty);
-				EffectiveFilterChanged?.Invoke(this, EventArgs.Empty);
+				InvalidateFilter();
 			}
 		}
+
+		/// <summary>
+		/// When a change to any of the filters reaches the source. <see cref="FilterApplyMode.Live"/>
+		/// unless set.
+		/// </summary>
+		/// <remarks>
+		/// Switching back to <see cref="FilterApplyMode.Live"/> applies whatever was waiting, so a table
+		/// cannot be left holding a filter nothing will ever commit.
+		/// </remarks>
+		public FilterApplyMode FilterApply
+		{
+			get => _filterApply;
+
+			set
+			{
+				if (value == _filterApply)
+				{
+					return;
+				}
+
+				_filterApply = value;
+
+				if (value == FilterApplyMode.Live)
+				{
+					CommitFilter();
+				}
+			}
+		}
+
+		/// <summary>
+		/// Whether a filter change is waiting for <see cref="CommitFilter"/>. Always false under
+		/// <see cref="FilterApplyMode.Live"/>.
+		/// </summary>
+		public bool HasPendingFilter { get; private set; }
 
 		/// <summary>
 		/// A search box over several columns at once, ANDed in with the other two. Never null - an empty
@@ -272,11 +315,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		}
 
 		/// <summary>Restarts the query for a change to what the search box holds.</summary>
-		private void OnFreeTextChanged()
-		{
-			InvalidateFilter();
-			EffectiveFilterChanged?.Invoke(this, EventArgs.Empty);
-		}
+		private void OnFreeTextChanged() => InvalidateFilter();
 
 		/// <summary>ANDs whichever of the filters are set.</summary>
 		/// <param name="parts">Filters to combine, any of them null.</param>
@@ -314,6 +353,39 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			return found.ToArray();
+		}
+
+		/// <summary>
+		/// Hands the source whatever the filters now say, for a table on
+		/// <see cref="FilterApplyMode.OnCommit"/>. Does nothing when nothing is waiting.
+		/// </summary>
+		/// <remarks>
+		/// Raises <see cref="EffectiveFilterChanged"/>, which is the event that means "applied" - the
+		/// per-property events mean "edited", and under this mode the two stop coinciding.
+		/// </remarks>
+		public void CommitFilter()
+		{
+			if (!HasPendingFilter)
+			{
+				return;
+			}
+
+			HasPendingFilter = false;
+			Apply();
+		}
+
+		/// <summary>
+		/// Hands the composed filter to the source and says so. The one place
+		/// <see cref="EffectiveFilterChanged"/> is raised from, which is what makes it mean "applied"
+		/// rather than "edited".
+		/// </summary>
+		private void Apply()
+		{
+			_appliedFilter = EffectiveFilter;
+
+			BumpQueryVersion();
+			OnFilterApplied();
+			EffectiveFilterChanged?.Invoke(this, EventArgs.Empty);
 		}
 
 		/// <summary>
@@ -361,6 +433,42 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <param name="current">State taken.</param>
 		private void RaiseStateChanged(TableState previous, TableState current) =>
 			StateChanged?.Invoke(this, new ValueChangedEventArgs<TableState>(previous, current));
+
+		/// <summary>
+		/// The values <paramref name="column"/> can be filtered by, for a UI offering a list to pick from.
+		/// </summary>
+		/// <param name="column">Column to ask about.</param>
+		/// <param name="token">Cancels the walk.</param>
+		/// <returns>The values, empty when nothing can say what they are.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="column"/> is null.</exception>
+		/// <remarks>
+		/// Asked of the column first, then of the source: a fixed vocabulary - an enum, a list fed in ahead
+		/// of any data - is the common case and needs nothing loaded to answer. A source that cannot
+		/// enumerate its population does not implement <see cref="ITableTermsSource{T}"/> and the answer is
+		/// empty, which a UI shows as a box to type in rather than a list to pick from.
+		/// <para>
+		/// Nothing is cached here. The source decides what it caches, and a vocabulary that can change is
+		/// re-asked when it is next shown.
+		/// </para>
+		/// </remarks>
+		public ValueTask<IReadOnlyList<object?>> GetTermsAsync(
+			TableColumn<T> column,
+			CancellationToken token = default)
+		{
+			if (column == null)
+			{
+				throw new ArgumentNullException(nameof(column));
+			}
+
+			if (column.FilterSupport?.Terms is { } fixedTerms)
+			{
+				return fixedTerms(token);
+			}
+
+			return _source is ITableTermsSource<T> source
+				? source.GetTermsAsync(column, token)
+				: new ValueTask<IReadOnlyList<object?>>(Array.Empty<object?>());
+		}
 
 		/// <summary>
 		/// Every leaf of <see cref="EffectiveFilter"/> that tests <paramref name="column"/>.

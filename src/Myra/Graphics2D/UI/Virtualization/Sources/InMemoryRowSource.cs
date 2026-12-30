@@ -22,7 +22,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 	/// </para>
 	/// </summary>
 	/// <typeparam name="T">Row type the source supplies.</typeparam>
-	public class InMemoryRowSource<T> : ITableSource<T>
+	public class InMemoryRowSource<T> : ITableSource<T>, ITableTermsSource<T>
 	{
 		private static readonly Func<T, object> ReferenceKeySelector = static item => item!;
 
@@ -34,6 +34,37 @@ namespace Myra.Graphics2D.UI.Virtualization
 		private T[] _view = Array.Empty<T>();
 		private Dictionary<object, int>? _keyIndex;
 		private bool _viewValid;
+
+		/// <inheritdoc />
+		/// <remarks>
+		/// Walks every item, so the cost is the whole list rather than a page of it - asked when a list of
+		/// values is opened, not while one is being scrolled. Values keep the order they are first met in:
+		/// a list of <see cref="object"/> has no ordering of its own to sort by, and whoever is showing
+		/// them knows what they are.
+		/// </remarks>
+		public ValueTask<IReadOnlyList<object?>> GetTermsAsync(TableColumn<T> column, CancellationToken token)
+		{
+			if (column == null)
+			{
+				throw new ArgumentNullException(nameof(column));
+			}
+
+			var seen = new HashSet<object?>();
+			var terms = new List<object?>();
+
+			for (var i = 0; i < _items.Count; i++)
+			{
+				token.ThrowIfCancellationRequested();
+
+				var value = column.GetValue(_items[i]);
+				if (seen.Add(value))
+				{
+					terms.Add(value);
+				}
+			}
+
+			return new ValueTask<IReadOnlyList<object?>>(terms);
+		}
 
 		/// <summary>
 		/// A view the pool has finished, waiting to be taken delivery of. One slot rather than a queue:

@@ -97,7 +97,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			return new FilterOperator<T>(Name, Build, Values, label);
 		}
 
-		/// <summary>Builds the clause, checking the inputs first.</summary>
+		/// <summary>Makes the clause, checking the inputs first.</summary>
 		/// <param name="values">Input values, one per entry in <see cref="Values"/>.</param>
 		/// <returns>The clause.</returns>
 		/// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
@@ -106,7 +106,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// Preferred over calling <see cref="Build"/> directly: an operator handed a range's single value
 		/// would otherwise fail somewhere inside whatever closure it was built with.
 		/// </remarks>
-		public FilterClause<T> BuildFrom(IReadOnlyList<object?> values)
+		public FilterClause<T> CreateClause(IReadOnlyList<object?> values)
 		{
 			if (values == null)
 			{

@@ -17,7 +17,7 @@ namespace Myra.Tests.Virtualization
 			PredicateVisitor<Entry>.Compile(clause);
 
 		private static FilterClause<Entry> Build(TableColumn<Entry> column, string name, params object?[] values) =>
-			column.FilterSupport!.Find(name)!.BuildFrom(values);
+			column.FilterSupport!.Find(name)!.CreateClause(values);
 
 		[Test]
 		public void AColumnOffersItsTypesTestsWithoutBeingAsked()
@@ -190,8 +190,8 @@ namespace Myra.Tests.Virtualization
 		{
 			var between = Columns.Level().FilterSupport!.Find(FilterOperators.Between)!;
 
-			Assert.Throws<ArgumentException>(() => between.BuildFrom(new object?[] { "3" }));
-			Assert.Throws<ArgumentNullException>(() => between.BuildFrom(null));
+			Assert.Throws<ArgumentException>(() => between.CreateClause(new object?[] { "3" }));
+			Assert.Throws<ArgumentNullException>(() => between.CreateClause(null));
 		}
 
 		[Test]

@@ -210,5 +210,179 @@ namespace Myra.Tests.Virtualization
 			Assert.AreEqual(TableState.Rows, table.State);
 			Assert.Throws<ArgumentNullException>(() => table.ShowError(null));
 		}
+
+		/// <summary>
+		/// On commit, a filter is edited without the source hearing about it. The per-property events mean
+		/// "edited"; the composite one means "applied", and under this mode the two stop coinciding.
+		/// </summary>
+		[Test]
+		public void OnCommitHoldsAFilterBackUntilItIsCommitted()
+		{
+			var table = MakeTable(out var desktop);
+			var level = (TableColumn<Entry, int>)table.Columns[1];
+			var edits = 0;
+			var applications = 0;
+
+			table.FilterApply = FilterApplyMode.OnCommit;
+			table.FilterChanged += (_, _) => edits++;
+			table.EffectiveFilterChanged += (_, _) => applications++;
+
+			table.Filter = level.Less(5);
+			desktop.Render();
+
+			Assert.AreEqual(20, table.RowCount, "the source was given a filter nobody committed");
+			Assert.IsTrue(table.HasPendingFilter);
+			Assert.AreEqual(1, edits);
+			Assert.AreEqual(0, applications, "an uncommitted edit reported itself as applied");
+
+			table.CommitFilter();
+			desktop.Render();
+
+			Assert.AreEqual(5, table.RowCount);
+			Assert.IsFalse(table.HasPendingFilter);
+			Assert.AreEqual(1, applications);
+		}
+
+		/// <summary>Several edits commit as one.</summary>
+		[Test]
+		public void EditsAccumulateIntoOneApplication()
+		{
+			var table = MakeTable(out var desktop);
+			var level = (TableColumn<Entry, int>)table.Columns[1];
+
+			table.FilterApply = FilterApplyMode.OnCommit;
+
+			table.Filter = level.Less(15);
+			table.BaseFilter = level.GreaterOrEqual(5);
+			table.FreeText.Value = "row 1";
+			desktop.Render();
+
+			Assert.AreEqual(20, table.RowCount);
+
+			table.CommitFilter();
+			desktop.Render();
+
+			Assert.AreEqual(5, table.RowCount, "rows 10 to 14: levels 5 to 14 that also contain 'row' and '1'");
+		}
+
+		/// <summary>Committing nothing does nothing, rather than restarting the query for no reason.</summary>
+		[Test]
+		public void CommittingNothingIsNotAnApplication()
+		{
+			var table = MakeTable(out _);
+			var applications = 0;
+
+			table.FilterApply = FilterApplyMode.OnCommit;
+			table.EffectiveFilterChanged += (_, _) => applications++;
+
+			table.CommitFilter();
+
+			Assert.AreEqual(0, applications);
+			Assert.IsFalse(table.HasPendingFilter);
+		}
+
+		/// <summary>Going back to live applies what was waiting, so nothing is left stranded.</summary>
+		[Test]
+		public void LeavingCommitModeAppliesWhatWasWaiting()
+		{
+			var table = MakeTable(out var desktop);
+			var level = (TableColumn<Entry, int>)table.Columns[1];
+
+			table.FilterApply = FilterApplyMode.OnCommit;
+			table.Filter = level.Less(5);
+			desktop.Render();
+			Assert.AreEqual(20, table.RowCount);
+
+			table.FilterApply = FilterApplyMode.Live;
+			desktop.Render();
+
+			Assert.AreEqual(5, table.RowCount);
+			Assert.IsFalse(table.HasPendingFilter);
+		}
+
+		/// <summary>Live is the default and nothing is ever pending under it.</summary>
+		[Test]
+		public void LiveAppliesAsChangesAreMade()
+		{
+			var table = MakeTable(out var desktop);
+			var level = (TableColumn<Entry, int>)table.Columns[1];
+
+			Assert.AreEqual(FilterApplyMode.Live, table.FilterApply);
+
+			table.Filter = level.Less(5);
+			desktop.Render();
+
+			Assert.AreEqual(5, table.RowCount);
+			Assert.IsFalse(table.HasPendingFilter);
+		}
+
+		/// <summary>
+		/// A selection is keyed, so it survives a filter on its own. Clearing it is the simpler contract
+		/// when a selection drives an action, and off is what AG Grid does.
+		/// </summary>
+		[Test]
+		public void AFilterClearsTheSelectionOnlyWhenAsked()
+		{
+			var table = MakeTable(out var desktop);
+			var level = (TableColumn<Entry, int>)table.Columns[1];
+
+			table.RowSelection.Mode = TableSelectionMode.Multi;
+			table.Select(0);
+			table.Select(1);
+			desktop.Render();
+			Assert.AreEqual(2, table.Selection.Count);
+
+			table.Filter = level.Less(15);
+			desktop.Render();
+			Assert.AreEqual(2, table.Selection.Count, "the selection went without being asked to");
+
+			table.RowSelection.ClearOnFilter = true;
+			table.Filter = level.Less(10);
+			desktop.Render();
+
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
+		}
+
+		/// <summary>
+		/// An inverted selection goes whatever the setting says: it means "everything except these", and
+		/// what everything means has just changed under it.
+		/// </summary>
+		[Test]
+		public void AnInvertedSelectionNeverSurvivesAFilter()
+		{
+			var table = MakeTable(out var desktop);
+			var level = (TableColumn<Entry, int>)table.Columns[1];
+
+			table.RowSelection.Mode = TableSelectionMode.Multi;
+			table.RowSelection.ClearOnFilter = false;
+			table.SelectAll();
+			desktop.Render();
+			Assert.AreEqual(TableSelectionState.All, table.SelectionState);
+
+			table.Filter = level.Less(15);
+			desktop.Render();
+
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
+		}
+
+		/// <summary>An uncommitted edit has not filtered anything, so it has no business clearing.</summary>
+		[Test]
+		public void AnUncommittedEditDoesNotClearTheSelection()
+		{
+			var table = MakeTable(out var desktop);
+			var level = (TableColumn<Entry, int>)table.Columns[1];
+
+			table.RowSelection.Mode = TableSelectionMode.Multi;
+			table.RowSelection.ClearOnFilter = true;
+			table.FilterApply = FilterApplyMode.OnCommit;
+			table.Select(0);
+			desktop.Render();
+
+			table.Filter = level.Less(5);
+			Assert.AreNotEqual(TableSelectionState.None, table.SelectionState);
+
+			table.CommitFilter();
+			Assert.AreEqual(TableSelectionState.None, table.SelectionState);
+		}
 	}
 }
