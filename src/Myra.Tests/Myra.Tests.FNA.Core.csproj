@@ -17,7 +17,9 @@
 
   <ItemGroup>
     <Compile Include="FnaHarness\FnaTestsEnvironment.cs" />
+    <Compile Include="ChipSetTests.cs" />
     <Compile Include="DesktopWidgetsTests.cs" />
+    <Compile Include="DrawerTests.cs" />
     <Compile Include="ListViewSelectionTests.cs" />
     <Compile Include="ObservableCollectionWithResetTests.cs" />
     <Compile Include="PropertyGridResetAndModifiedTests.cs" />

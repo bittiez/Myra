@@ -307,6 +307,26 @@ namespace Myra.Graphics2D.UI.Styles
 		}
 
 		/// <summary>
+		/// Gets or sets the default style for chip widgets.
+		/// </summary>
+		[XmlIgnore]
+		public ChipStyle ChipStyle
+		{
+			get => GetDefaultStyle(ChipStyles);
+			set => SetDefaultStyle(ChipStyles, value);
+		}
+
+		/// <summary>
+		/// Gets or sets the default style for drawer widgets.
+		/// </summary>
+		[XmlIgnore]
+		public DrawerStyle DrawerStyle
+		{
+			get => GetDefaultStyle(DrawerStyles);
+			set => SetDefaultStyle(DrawerStyles, value);
+		}
+
+		/// <summary>
 		/// Gets or sets the default style for virtualized table widgets.
 		/// </summary>
 		[XmlIgnore]
@@ -515,6 +535,16 @@ namespace Myra.Graphics2D.UI.Styles
 		public Dictionary<string, ScrollViewerStyle> ScrollViewerStyles { get; } = new Dictionary<string, ScrollViewerStyle>();
 
 		/// <summary>
+		/// Gets the dictionary of named drawer styles, keyed by style identifier.
+		/// </summary>
+		public Dictionary<string, DrawerStyle> DrawerStyles { get; } = new Dictionary<string, DrawerStyle>();
+
+		/// <summary>
+		/// Gets the dictionary of chip styles by name.
+		/// </summary>
+		public Dictionary<string, ChipStyle> ChipStyles { get; } = new Dictionary<string, ChipStyle>();
+
+		/// <summary>
 		/// Gets the dictionary of named virtualized table styles, keyed by style identifier.
 		/// </summary>
 		public Dictionary<string, VirtualTableStyle> VirtualTableStyles { get; } = new Dictionary<string, VirtualTableStyle>();
@@ -663,6 +693,8 @@ namespace Myra.Graphics2D.UI.Styles
 			CloneStylesTo(result, s => s.TreeStyles);
 			CloneStylesTo(result, s => s.ScrollViewerStyles);
 			CloneStylesTo(result, s => s.VirtualTableStyles);
+			CloneStylesTo(result, s => s.DrawerStyles);
+			CloneStylesTo(result, s => s.ChipStyles);
 			CloneStylesTo(result, s => s.DataGridStyles);
 			CloneStylesTo(result, s => s.GridStyles);
 			CloneStylesTo(result, s => s.PanelStyles);

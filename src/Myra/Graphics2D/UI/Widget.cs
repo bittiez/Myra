@@ -931,6 +931,17 @@ namespace Myra.Graphics2D.UI
 		protected virtual bool UseOverBackground => IsMouseInside;
 
 		/// <summary>
+		/// Whether the widget takes no space at all, frame included. Distinct from an empty measure,
+		/// which still carries the margin, border and padding around it - a widget that collapses on
+		/// purpose would otherwise leave that chrome behind as a strip.
+		/// </summary>
+		/// <remarks>
+		/// Read at measure and cached with its result, so an override whose answer changes has to
+		/// <see cref="InvalidateMeasure"/> on the change.
+		/// </remarks>
+		protected virtual bool IsCollapsed => false;
+
+		/// <summary>
 		/// Occurs when the widget's pressed state changes.
 		/// </summary>
 		public event MyraEventHandler PressedChanged;
@@ -1181,6 +1192,15 @@ namespace Myra.Graphics2D.UI
 		{
 			if (!_measureDirty && _lastMeasureAvailableSize == availableSize)
 			{
+				return _lastMeasureSize;
+			}
+
+			if (IsCollapsed)
+			{
+				_lastMeasureSize = Mathematics.PointZero;
+				_lastMeasureAvailableSize = availableSize;
+				_measureDirty = false;
+
 				return _lastMeasureSize;
 			}
 

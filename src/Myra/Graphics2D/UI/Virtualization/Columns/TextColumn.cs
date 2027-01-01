@@ -11,7 +11,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 	/// over-long values ellipsize instead.
 	/// </summary>
 	/// <typeparam name="T">Row type the column reads.</typeparam>
-	public sealed class TextColumn<T> : TableColumn<T, string>
+	/// <remarks>
+	/// Open so a column that draws its text differently - coloured per row, say - can be one of these
+	/// rather than merely resembling one: text filtering, free-text search and
+	/// <see cref="Comparison"/> all key off this type.
+	/// </remarks>
+	public class TextColumn<T> : TableColumn<T, string>
 	{
 		/// <summary>
 		/// Comparison this column's text tests use when a call site does not name one. Case sensitivity

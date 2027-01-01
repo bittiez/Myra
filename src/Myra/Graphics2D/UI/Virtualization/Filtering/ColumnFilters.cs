@@ -112,6 +112,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 					values => column.Between(column.ConvertValue(values[0]), column.ConvertValue(values[1])))
 			};
 
+			operators.Add(Op(FilterOperators.In, "Is one of", one,
+				values => column.In(SetOf(column, values[0]))));
+
 			if (column.AllowsNull)
 			{
 				operators.Add(Op(FilterOperators.IsNull, "Is empty", null, _ => column.IsNull()));
@@ -119,6 +122,51 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			return new FilterSupport<T>(operators, equals);
+		}
+
+		/// <summary>
+		/// The set one input stands for: a collection as it is, a comma-separated list split, anything else
+		/// as a set of one.
+		/// </summary>
+		/// <typeparam name="T">Row type.</typeparam>
+		/// <typeparam name="TValue">Column's value type.</typeparam>
+		/// <param name="column">Column whose type the values convert to.</param>
+		/// <param name="raw">The input.</param>
+		/// <returns>The values.</returns>
+		/// <remarks>
+		/// A set test takes one input rather than one per value, which is the only way a test of unbounded
+		/// arity fits an operator whose <see cref="FilterOperator{T}.Values"/> says how many it wants. MUI's
+		/// <c>isAnyOf</c> is shaped the same way: one operator, one value, and the value is a list.
+		/// </remarks>
+		private static TValue[] SetOf<T, TValue>(TableColumn<T, TValue> column, object? raw)
+		{
+			if (raw is string list)
+			{
+				var parts = list.Split(
+					new[] { ',' },
+					StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+				var parsed = new TValue[parts.Length];
+				for (var i = 0; i < parts.Length; i++)
+				{
+					parsed[i] = column.ConvertValue(parts[i]);
+				}
+
+				return parsed;
+			}
+
+			if (raw is System.Collections.IEnumerable many)
+			{
+				var values = new List<TValue>();
+				foreach (var value in many)
+				{
+					values.Add(column.ConvertValue(value));
+				}
+
+				return values.ToArray();
+			}
+
+			return new[] { column.ConvertValue(raw) };
 		}
 
 		/// <summary>What kind of editor a value of this type wants.</summary>
