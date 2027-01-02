@@ -61,6 +61,88 @@ namespace Myra.Tests.Virtualization
 		private static MeasuredExtentMap MapOf(VirtualTable<Entry> table) =>
 			(MeasuredExtentMap)table.ExtentMapForTest!;
 
+		private static System.Collections.Generic.List<VirtualTableRow> RowsOf(Widget parent)
+		{
+			var found = new System.Collections.Generic.List<VirtualTableRow>();
+
+			Gather(parent, found);
+
+			return found;
+		}
+
+		private static void Gather(Widget parent, System.Collections.Generic.List<VirtualTableRow> found)
+		{
+			foreach (Widget child in parent.ChildrenCopy)
+			{
+				// The header is a row too, and it is not one of the pooled ones.
+				if (child is VirtualTableRow row and not VirtualTableHeaderRow)
+				{
+					found.Add(row);
+				}
+
+				Gather(child, found);
+			}
+		}
+
+		/// <summary>
+		/// The bind loop runs only while the viewport is visible, so a table that goes empty has to park
+		/// its pool on the way out - or it keeps the shape of the very rows the filter removed.
+		/// </summary>
+		[Test]
+		public void FilteringEverythingAwayParksTheRowsItWasShowing()
+		{
+			VirtualTable<Entry> table = MakeTable(out Desktop desktop);
+			desktop.Render();
+			desktop.Render();
+
+			Assert.That(RowsOf(table).FindAll(row => row.Visible), Is.Not.Empty, "rows to begin with");
+
+            table.FreeText.Value = "nothing in the table matches this";
+			desktop.Render();
+			desktop.Render();
+
+			Assert.That(table.State, Is.EqualTo(TableState.Empty));
+			Assert.That(RowsOf(table).FindAll(row => row.Visible), Is.Empty, "no row kept its old shape");
+			Assert.That(RowsOf(table).TrueForAll(row => row.RowIndex == -1), Is.True);
+		}
+
+		[Test]
+		public void RowsComeBackWhenTheFilterDoes()
+		{
+			VirtualTable<Entry> table = MakeTable(out Desktop desktop);
+
+			table.FreeText.Value = "nothing in the table matches this";
+			desktop.Render();
+			desktop.Render();
+
+			table.FreeText.Value = string.Empty;
+			desktop.Render();
+			desktop.Render();
+
+			Assert.That(table.State, Is.EqualTo(TableState.Rows));
+			Assert.That(RowsOf(table).FindAll(row => row.Visible), Is.Not.Empty);
+		}
+
+		/// <summary>
+		/// The estimate is what every unmeasured row is credited with, so carrying over an average taken
+		/// from rows a filter has just removed leaves the scrollbar describing a set that is not there.
+		/// </summary>
+		[Test]
+		public void FilteringGoesBackToTheDeclaredEstimateRatherThanTheOldAverage()
+		{
+			VirtualTable<Entry> table = MakeTable(out Desktop desktop);
+			desktop.Render();
+			desktop.Render();
+
+			Assert.That(MapOf(table).MeasuredCount, Is.GreaterThan(0), "tall rows were measured first");
+
+			table.FreeText.Value = Short;
+			desktop.Render();
+			desktop.Render();
+
+			Assert.That(MapOf(table).EstimatedRowHeight, Is.EqualTo(Estimate));
+		}
+
 		[Test]
 		public void TheRowsOnScreenAreMeasuredRatherThanEstimated()
 		{

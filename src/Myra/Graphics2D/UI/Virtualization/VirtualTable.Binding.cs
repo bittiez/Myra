@@ -185,7 +185,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			// The triggers for a re-sample are the triggers for forgetting learned heights: a new style,
 			// scale, column set, source or query all make a measured height wrong rather than merely old.
-			(_virtualizer.ExtentMap as MeasuredExtentMap)?.ClearMeasurements();
+			// A query among them, so the rows themselves may be a different set.
+			(_virtualizer.ExtentMap as MeasuredExtentMap)?.ClearMeasurements(MeasurementReset.DifferentRows);
 
 			var sampleHeight = _rowSizing.Type == RowSizingType.Auto;
 			var sampleWidths = NeedsAutoWidths();
@@ -356,7 +357,7 @@ namespace Myra.Graphics2D.UI.Virtualization
 			// old width is wrong. Read the anchor first, above, and the reader keeps their row through it.
 			if (_columnWidthsChanged)
 			{
-				learned?.ClearMeasurements();
+				learned?.ClearMeasurements(MeasurementReset.SameRows);
 			}
 
 			// Mandatory, not an optimisation: Label.Text invalidates measure, which would otherwise walk
@@ -439,6 +440,45 @@ namespace Myra.Graphics2D.UI.Virtualization
 
 			_lastWindowOffset = first;
 			_lastWindowLimit = last >= first ? last - first + 1 : 0;
+		}
+
+		/// <summary>
+		/// Hides every pooled row, for a table that has stopped showing rows at all.
+		/// </summary>
+		/// <remarks>
+		/// The bind loop runs only while the viewport is visible, so without this a table that went empty
+		/// would keep the pool exactly as the last pass left it - holding the shape of the very rows the
+		/// filter removed.
+		/// </remarks>
+		private void ParkRows()
+		{
+			// Not guarded on the last window: a query change zeroes that before the pass that hides the
+			// viewport, so it reads as "nothing laid out" while the pool is still holding the old rows.
+			// Each row is checked instead, which also makes the usual case - already parked - free.
+			SuppressInvalidateMeasure = true;
+
+			try
+			{
+				for (var slot = 0; slot < _pool.Count; slot++)
+				{
+					VirtualTableRow row = _pool[slot];
+
+					if (!row.Visible && row.RowIndex < 0)
+					{
+						continue;
+					}
+
+					row.Visible = false;
+					row.RowIndex = -1;
+				}
+			}
+			finally
+			{
+				SuppressInvalidateMeasure = false;
+			}
+
+			_lastWindowOffset = 0;
+			_lastWindowLimit = 0;
 		}
 
 		private void BindRow(VirtualTableRow row, int index, T item)

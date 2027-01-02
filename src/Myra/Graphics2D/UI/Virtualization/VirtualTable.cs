@@ -846,6 +846,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 			{
 				BindVisibleRows(viewportBounds);
 			}
+			else
+			{
+				ParkRows();
+			}
 
 			CaptureBaseline();
 		}

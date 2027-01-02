@@ -4,6 +4,22 @@ using System;
 
 namespace Myra.Graphics2D.UI.Virtualization
 {
+	/// <summary>Why a <see cref="MeasuredExtentMap"/> is being asked to forget what it measured.</summary>
+	public enum MeasurementReset
+	{
+		/// <summary>
+		/// The same rows, drawn differently - a column resized, the font or scale changed. What was
+		/// learned is still the best guess for what these rows cost, so the estimate is re-seeded from it.
+		/// </summary>
+		SameRows,
+
+		/// <summary>
+		/// A different set of rows - a filter, a sort, a new source. What was learned describes rows that
+		/// may not be here any more, so the estimate goes back to the one the map was created with.
+		/// </summary>
+		DifferentRows
+	}
+
 	/// <summary>
 	/// Extent map for rows whose heights are only learned as they are laid out: a row that has been
 	/// measured contributes its real height, and one that has not contributes
@@ -27,6 +43,9 @@ namespace Myra.Graphics2D.UI.Virtualization
 	public sealed class MeasuredExtentMap : IRowExtentMap
 	{
 		private readonly int _minRowHeight;
+
+		/// <summary>The estimate the map was created with, which a change of rows falls back to.</summary>
+		private readonly int _declaredEstimate;
 
 		/// <summary>Height of each row, or 0 where it has not been measured.</summary>
 		private int[] _heights = new int[0];
@@ -86,7 +105,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			_minRowHeight = minRowHeight;
-			_estimate = Math.Max(estimatedRowHeight, minRowHeight);
+			_declaredEstimate = Math.Max(estimatedRowHeight, minRowHeight);
+			_estimate = _declaredEstimate;
 		}
 
 		/// <inheritdoc />
@@ -230,16 +250,22 @@ namespace Myra.Graphics2D.UI.Virtualization
 		}
 
 		/// <summary>
-		/// Forgets every measurement, re-seeding <see cref="EstimatedRowHeight"/> from their average so
-		/// the next pass starts closer than the last one did.
+		/// Forgets every measurement, for a change that makes the heights wrong rather than merely old.
+		/// The row count is left alone.
 		/// </summary>
+		/// <param name="reset">What changed, which is what decides the estimate the map falls back on.</param>
 		/// <remarks>
-		/// For a change that makes the heights wrong rather than stale - a column resized, the rows
-		/// re-sorted, a filter applied. The row count is left alone.
+		/// The estimate matters because it is what every unmeasured row is credited with, and so what the
+		/// scrollbar is drawn from. Re-seeding it from an average of rows that have just been filtered
+		/// away would describe a set that is no longer there.
 		/// </remarks>
-		public void ClearMeasurements()
+		public void ClearMeasurements(MeasurementReset reset)
 		{
-			if (_measuredCount > 0)
+			if (reset == MeasurementReset.DifferentRows)
+			{
+				_estimate = _declaredEstimate;
+			}
+			else if (_measuredCount > 0)
 			{
 				_estimate = Math.Max(_minRowHeight, (int)(_measuredTotal / _measuredCount));
 			}

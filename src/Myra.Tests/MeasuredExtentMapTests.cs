@@ -112,13 +112,13 @@ namespace Myra.Tests
 		}
 
 		[Test]
-		public void ClearingForgetsTheHeightsAndReseedsTheEstimateFromThem()
+		public void ClearingForTheSameRowsReseedsTheEstimateFromWhatTheyTaught()
 		{
 			MeasuredExtentMap map = MapOf(10);
 
 			map.SetMeasuredHeight(0, 40);
 			map.SetMeasuredHeight(1, 60);
-			map.ClearMeasurements();
+			map.ClearMeasurements(MeasurementReset.SameRows);
 
 			Assert.That(map.MeasuredCount, Is.EqualTo(0));
 			Assert.That(map.EstimatedRowHeight, Is.EqualTo(50), "the average of what it learned");
@@ -130,8 +130,42 @@ namespace Myra.Tests
 		{
 			MeasuredExtentMap map = MapOf(10);
 
-			map.ClearMeasurements();
+			map.ClearMeasurements(MeasurementReset.SameRows);
 
+			Assert.That(map.EstimatedRowHeight, Is.EqualTo(Estimate));
+		}
+
+		/// <summary>
+		/// What was learned describes rows a filter may just have taken away, so it cannot be carried
+		/// over as the guess for whatever is left.
+		/// </summary>
+		[Test]
+		public void ClearingForDifferentRowsGoesBackToTheDeclaredEstimate()
+		{
+			MeasuredExtentMap map = MapOf(10);
+
+			map.SetMeasuredHeight(0, 200);
+			map.SetMeasuredHeight(1, 200);
+			map.ClearMeasurements(MeasurementReset.DifferentRows);
+
+			Assert.That(map.EstimatedRowHeight, Is.EqualTo(Estimate));
+			Assert.That(map.Extent, Is.EqualTo(10 * Estimate));
+		}
+
+		/// <summary>
+		/// A second reset cannot quietly keep a drifted estimate: the fallback is the figure the map was
+		/// built with, not whatever the last re-seed left behind.
+		/// </summary>
+		[Test]
+		public void TheFallbackIsTheOriginalEstimateEvenAfterAReseed()
+		{
+			MeasuredExtentMap map = MapOf(10);
+
+			map.SetMeasuredHeight(0, 80);
+			map.ClearMeasurements(MeasurementReset.SameRows);
+			Assert.That(map.EstimatedRowHeight, Is.EqualTo(80));
+
+			map.ClearMeasurements(MeasurementReset.DifferentRows);
 			Assert.That(map.EstimatedRowHeight, Is.EqualTo(Estimate));
 		}
 
