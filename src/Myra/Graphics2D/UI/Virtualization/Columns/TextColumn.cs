@@ -25,6 +25,14 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// </summary>
 		public StringComparison Comparison { get; set; }
 
+		/// <summary>
+		/// Whether cells wrap onto further lines instead of ellipsizing. Off by default, because a wrapped
+		/// cell makes its row as tall as its text and the table then has no uniform height to work from -
+		/// turning this on wants <see cref="RowSizing.Measured"/>, which learns each row's height.
+		/// </summary>
+		/// <remarks>Read when a cell is created, so assign it before the table builds its rows.</remarks>
+		public bool Wrap { get; set; }
+
 		/// <summary>Creates a text column.</summary>
 		/// <param name="header">Text shown in the header row.</param>
 		/// <param name="accessor">Reads the cell text out of a row.</param>
@@ -133,8 +141,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 		public override Widget CreateCell() =>
 			new Label
 			{
-				Wrap = false,
-				AutoEllipsisMethod = AutoEllipsisMethod.Character,
+				Wrap = Wrap,
+
+				// Ellipsis only where there is one line to put it on; a wrapping cell runs on instead.
+				AutoEllipsisMethod = Wrap ? AutoEllipsisMethod.None : AutoEllipsisMethod.Character,
 				ClipToBounds = true
 			};
 

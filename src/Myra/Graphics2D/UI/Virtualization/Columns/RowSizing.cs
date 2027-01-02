@@ -14,7 +14,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 		Pixels,
 
 		/// <summary>Ask the table's row-height provider per row.</summary>
-		PerItem
+		PerItem,
+
+		/// <summary>
+		/// Learn each row's height by measuring it as it is laid out, crediting the rest with an estimate.
+		/// </summary>
+		Measured
 	}
 
 	/// <summary>
@@ -33,7 +38,8 @@ namespace Myra.Graphics2D.UI.Virtualization
 		/// <summary>
 		/// Row height for <see cref="RowSizingType.Pixels"/>, sample count for
 		/// <see cref="RowSizingType.Auto"/> (0 meaning one page), smallest row height for
-		/// <see cref="RowSizingType.PerItem"/>.
+		/// <see cref="RowSizingType.PerItem"/>, estimated row height for
+		/// <see cref="RowSizingType.Measured"/> (0 meaning the row style's default).
 		/// </summary>
 		public int Value { get; set; }
 
@@ -88,6 +94,27 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			return new RowSizing { Type = RowSizingType.PerItem, Value = minRowHeight };
+		}
+
+		/// <summary>
+		/// Measures each row as it is laid out and remembers the result, crediting rows not yet laid out
+		/// with <paramref name="estimatedRowHeight"/>. The mode for wrapping cells, whose height cannot be
+		/// known before the row is fetched and measured.
+		/// </summary>
+		/// <param name="estimatedRowHeight">Height an unmeasured row is credited with, or 0 for the row
+		/// style's default. Only the scrollbar rides on it - the rows on screen are measured - so a rough
+		/// figure costs accuracy in the thumb, not in the layout.</param>
+		/// <returns>The sizing.</returns>
+		/// <exception cref="ArgumentOutOfRangeException"><paramref name="estimatedRowHeight"/> is negative.</exception>
+		public static RowSizing Measured(int estimatedRowHeight = 0)
+		{
+			if (estimatedRowHeight < 0)
+			{
+				throw new ArgumentOutOfRangeException(nameof(estimatedRowHeight), estimatedRowHeight,
+					"Estimated row height cannot be negative.");
+			}
+
+			return new RowSizing { Type = RowSizingType.Measured, Value = estimatedRowHeight };
 		}
 	}
 }

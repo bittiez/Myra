@@ -18,6 +18,7 @@
   <ItemGroup>
     <Compile Include="FnaHarness\FnaTestsEnvironment.cs" />
     <Compile Include="ChipSetTests.cs" />
+    <Compile Include="MeasuredExtentMapTests.cs" />
     <Compile Include="DesktopWidgetsTests.cs" />
     <Compile Include="DrawerTests.cs" />
     <Compile Include="ListViewSelectionTests.cs" />
@@ -26,6 +27,7 @@
     <Compile Include="SearchableComboBoxTests.cs" />
     <Compile Include="SearchStrategyTests.cs" />
     <Compile Include="TriStateCheckBoxTests.cs" />
+    <Compile Include="Virtualization\VirtualTableMeasuredRowsTests.cs" />
     <Compile Include="Virtualization\VirtualTableHorizontalScrollTests.cs" />
     <Compile Include="Virtualization\FilterEntryTests.cs" />
     <Compile Include="Virtualization\TableTermsTests.cs" />

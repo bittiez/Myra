@@ -578,6 +578,12 @@ namespace Myra.Graphics2D.UI.Virtualization
 		public int ScrollOffset => _scrollOffset;
 
 		/// <summary>
+		/// The row heights this table is laying out against. Visible to the test assembly, which has no
+		/// other way to read what a measuring pass learned.
+		/// </summary>
+		internal IRowExtentMap? ExtentMapForTest => _virtualizer.ExtentMap;
+
+		/// <summary>
 		/// Rows that exist: the source's total when it knows one, its loaded count otherwise. Excludes the
 		/// unknown-count pad.
 		/// </summary>

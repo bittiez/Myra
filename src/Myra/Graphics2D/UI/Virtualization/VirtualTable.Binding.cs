@@ -123,13 +123,25 @@ namespace Myra.Graphics2D.UI.Virtualization
 		{
 			// The per-item floor comes from the sizing, never from the style's seed height: the map raises
 			// any height below its minimum, so a seed of 20 would silently turn every 10px row into 20.
-			_virtualizer.ExtentMap = _rowSizing.Type == RowSizingType.PerItem
-				? new PrefixSumExtentMap(HeightOfRow, Math.Max(1, _rowSizing.Value))
-				: new UniformExtentMap(UniformHeight());
+			_virtualizer.ExtentMap = _rowSizing.Type switch
+			{
+				RowSizingType.PerItem => new PrefixSumExtentMap(HeightOfRow, Math.Max(1, _rowSizing.Value)),
+				// A floor of one pixel, since what bounds the pool here is the shortest row measured rather
+				// than anything declared up front.
+				RowSizingType.Measured => new MeasuredExtentMap(UniformHeight(), 1),
+				_ => new UniformExtentMap(UniformHeight())
+			};
 		}
 
+		/// <summary>
+		/// The one height every row gets, or - under <see cref="RowSizingType.Measured"/> - the height an
+		/// unmeasured row is credited with until it has been laid out.
+		/// </summary>
+		/// <returns>The height in pixels.</returns>
 		private int UniformHeight() =>
-			_rowSizing.Type == RowSizingType.Pixels && _rowSizing.Value > 0 ? _rowSizing.Value : Math.Max(1, RowStyle.DefaultHeight);
+			_rowSizing.Value > 0 && _rowSizing.Type != RowSizingType.Auto
+				? _rowSizing.Value
+				: Math.Max(1, RowStyle.DefaultHeight);
 
 		/// <summary>
 		/// Height of one row under <see cref="RowSizingType.PerItem"/>.
@@ -170,6 +182,10 @@ namespace Myra.Graphics2D.UI.Virtualization
 			}
 
 			_sampleDirty = false;
+
+			// The triggers for a re-sample are the triggers for forgetting learned heights: a new style,
+			// scale, column set, source or query all make a measured height wrong rather than merely old.
+			(_virtualizer.ExtentMap as MeasuredExtentMap)?.ClearMeasurements();
 
 			var sampleHeight = _rowSizing.Type == RowSizingType.Auto;
 			var sampleWidths = NeedsAutoWidths();
@@ -325,6 +341,24 @@ namespace Myra.Graphics2D.UI.Virtualization
 			// narrower than its rectangle by exactly that much.
 			var rowWidth = Math.Max(_totalColumnWidth + RowReservation.Width, viewportBounds.Width);
 
+			// Rows whose height is learned rather than declared are measured as they are bound, which
+			// moves everything below them - so binding and placing are two passes with the view pinned
+			// back in between. Every other sizing mode knows its heights already and the pinning is a
+			// no-op, so the passes are shared rather than branched.
+			var learned = map as MeasuredExtentMap;
+			var anchorIndex = learned == null ? -1 : map.IndexAt(_scrollOffset);
+			var anchorFraction = anchorIndex < 0 ? 0 : _scrollOffset - map.OffsetOf(anchorIndex);
+
+			// Read before the measuring, since measuring is what moves the end away from the view.
+			var followingEnd = learned != null && IsSticking && IsAtFollowedEdge(out var toEnd) && toEnd;
+
+			// A column that changed width changed what the text wraps into, so every height learned at the
+			// old width is wrong. Read the anchor first, above, and the reader keeps their row through it.
+			if (_columnWidthsChanged)
+			{
+				learned?.ClearMeasurements();
+			}
+
 			// Mandatory, not an optimisation: Label.Text invalidates measure, which would otherwise walk
 			// to the root and dirty the whole layout once per cell per scroll tick.
 			SuppressInvalidateMeasure = true;
@@ -354,12 +388,44 @@ namespace Myra.Graphics2D.UI.Virtualization
 					if (index < _boundRowCount && source.TryGetRow(index, out var item))
 					{
 						BindRow(row, index, item);
+
+						// Only a row showing its own data: an empty placeholder measures to nothing in
+						// particular, and recording that would shrink the extent until the data lands.
+						learned?.SetMeasuredHeight(index, row.Measure(new Point(rowWidth, int.MaxValue)).Y);
 					}
 					else
 					{
 						BindPlaceholderRow(row, index);
 					}
+				}
 
+				// The rows above the viewport may have grown or shrunk under the measurements just taken.
+				// Putting the anchor row back where it was is what keeps the text the reader is looking at
+				// from sliding as heights are learned.
+				//
+				// The scrollbar was placed earlier in this pass and so trails the correction by one: the
+				// extent cannot be known before the rows that make it up have been measured, and measuring
+				// them is what this pass is for.
+				if (anchorIndex >= 0 && anchorIndex <= map.Count)
+				{
+					// Sticking wins over the anchor, as it does when a page lands: a view parked at the
+					// end follows it, and measurement growing the extent moves the end as surely as
+					// arriving rows do.
+					_scrollOffset = followingEnd
+						? Math.Max(0, map.Extent - viewportBounds.Height)
+						: Math.Max(0, map.OffsetOf(anchorIndex) + anchorFraction);
+				}
+
+				for (var slot = 0; slot < _pool.Count; slot++)
+				{
+					var row = _pool[slot];
+
+					if (!row.Visible)
+					{
+						continue;
+					}
+
+					var index = first + slot;
 					var top = map.OffsetOf(index) - _scrollOffset;
 					var height = map.OffsetOf(index + 1) - map.OffsetOf(index);
 
